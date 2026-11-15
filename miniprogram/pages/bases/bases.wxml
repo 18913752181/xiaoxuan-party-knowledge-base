@@ -5,7 +5,7 @@
     <view class="eyebrow">宣知 · EDUCATION GUIDE</view>
     <view class="page-title">教育基地导航</view>
     <view class="page-subtitle">从已收录的教育现场中，按地区和类型找到适合本次学习活动的点位。</view>
-    <view class="hero-row"><view class="hero-note">持续整理 · 信息以点位通知为准</view><view class="hero-actions"><button class="route-link" bindtap="openFavorites">我的收藏</button><button class="route-link" bindtap="openPlan">路线清单</button></view></view>
+    <view class="hero-row"><view class="hero-note">持续整理 · 信息以点位通知为准</view><view class="hero-actions"><button class="route-link" bindtap="openFavorites">我的收藏</button><button class="route-link" bindtap="openPlan">路线清单</button><button class="route-link admin-entry" bindtap="openAdmin">管理资料</button></view></view>
   </view>
   <view wx:if="{{featuredBase}}" class="featured-base surface" data-id="{{featuredBase.id}}" bindtap="openDetail">
     <image class="featured-image" src="{{featuredBase.featureImage}}" mode="widthFix"></image>

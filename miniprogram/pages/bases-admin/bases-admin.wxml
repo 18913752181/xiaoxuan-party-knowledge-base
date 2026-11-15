@@ -1,0 +1,59 @@
+<view class="admin-page">
+  <view class="admin-hero">
+    <view class="eyebrow">仅限管理员</view>
+    <view class="title">基地资料管理</view>
+    <view class="subtitle">在小程序里核对、补充和发布基地资料</view>
+  </view>
+
+  <view wx:if="{{!authorized && !loading}}" class="auth-card">
+    <view class="section-title">绑定管理员身份</view>
+    <view class="hint">首次使用验证管理员邮箱。服务器会核对该账号的管理员权限；普通用户不能获得编辑权限。</view>
+    <input class="field-input" value="{{email}}" type="text" maxlength="100" placeholder="管理员邮箱" bindinput="onEmailInput" />
+    <view class="code-row"><input class="field-input code-input" value="{{token}}" type="number" maxlength="6" placeholder="6位验证码" bindinput="onTokenInput" /><button class="send-button" loading="{{sendingCode}}" disabled="{{sendingCode}}" bindtap="sendCode">{{sendingCode ? '发送中' : '获取验证码'}}</button></view>
+    <button class="primary-button" loading="{{busy}}" disabled="{{busy}}" bindtap="bindAdmin">验证并进入管理</button>
+  </view>
+
+  <view wx:if="{{authorized}}" class="admin-content">
+    <view class="list-card">
+      <view class="section-row"><view><view class="section-title">选择基地</view><view class="hint">共 {{items.length}} 条</view></view><button class="refresh-button" bindtap="loadBases">刷新</button></view>
+      <input class="field-input search-input" value="{{keyword}}" placeholder="搜索基地名称或地区" bindinput="onSearchInput" />
+      <scroll-view class="base-list" scroll-y="true">
+        <view wx:for="{{filteredItems}}" wx:key="id" class="base-item {{selectedId === item.id ? 'selected' : ''}}" data-id="{{item.id}}" bindtap="selectBase">
+          <view class="base-item-main"><view class="base-name">{{item.name}}</view><view class="base-meta">{{item.city}} · {{item.district}}</view></view>
+          <text class="publish-state {{item.is_published ? 'is-live' : ''}}">{{item.is_published ? '已发布' : '草稿'}}</text>
+        </view>
+        <view wx:if="{{!filteredItems.length}}" class="empty">没有找到匹配基地</view>
+      </scroll-view>
+    </view>
+
+    <view wx:if="{{selectedId}}" class="editor-card">
+      <view class="editor-heading"><view class="section-title">{{selectedName}}</view><view class="hint">只编辑本页列出的常用资料</view></view>
+      <view class="form-field"><text class="field-label">基地简介</text><textarea class="field-textarea" value="{{draft.intro}}" data-field="intro" maxlength="1000" placeholder="准确、简明地介绍基地" bindinput="setField" /></view>
+      <view class="form-field"><text class="field-label">详细地址</text><input class="field-input" value="{{draft.address}}" data-field="address" placeholder="未核实可留空" bindinput="setField" /></view>
+      <view class="form-field"><text class="field-label">联系电话</text><input class="field-input" value="{{draft.contact}}" data-field="contact" placeholder="未核实可留空" bindinput="setField" /></view>
+      <view class="form-field"><text class="field-label">官方资料来源</text><input class="field-input" value="{{draft.source_url}}" data-field="source_url" placeholder="https://" bindinput="setField" /></view>
+      <view class="form-field"><text class="field-label">开放提示</text><textarea class="field-textarea short" value="{{draft.opening_info}}" data-field="opening_info" maxlength="500" placeholder="依据场馆发布的信息填写；未知留空" bindinput="setField" /></view>
+      <view class="form-field"><text class="field-label">预约方式</text><textarea class="field-textarea short" value="{{draft.reservation_info}}" data-field="reservation_info" maxlength="500" placeholder="依据场馆发布的信息填写；未知留空" bindinput="setField" /></view>
+
+      <view class="guide-card">
+        <view class="section-title small-title">讲解服务</view>
+        <view class="form-field"><text class="field-label">是否提供讲解</text><picker range="{{guideOptions}}" value="{{guideIndex}}" bindchange="setGuide"><view class="picker-field">{{guideOptions[guideIndex]}}<text>⌄</text></view></picker></view>
+        <view class="form-field"><text class="field-label">讲解费用</text><input class="field-input" value="{{draft.guide_fee}}" data-field="guide_fee" placeholder="只填已核实的口径，如每场/每团" bindinput="setField" /></view>
+        <view class="form-field"><text class="field-label">讲解预约与场次说明</text><textarea class="field-textarea short" value="{{draft.guide_service_note}}" data-field="guide_service_note" maxlength="500" placeholder="没有可靠信息时留空" bindinput="setField" /></view>
+        <view class="form-field"><text class="field-label">讲解信息来源</text><input class="field-input" value="{{draft.guide_source_url}}" data-field="guide_source_url" placeholder="https://" bindinput="setField" /></view>
+        <view class="form-field"><text class="field-label">核验日期</text><picker mode="date" value="{{draft.guide_verified_at}}" bindchange="setField" data-field="guide_verified_at"><view class="picker-field">{{draft.guide_verified_at || '选择日期'}}<text>⌄</text></view></picker></view>
+      </view>
+
+      <view class="form-field"><text class="field-label">基地插图</text><view class="image-row"><image wx:if="{{draft.image_url}}" class="preview-image" src="{{draft.image_url}}" mode="aspectFill" /><view wx:else class="preview-empty">暂无配图</view><button class="send-button" loading="{{busy}}" disabled="{{busy}}" bindtap="chooseImage">选择图片上传</button></view><view class="hint">PNG、WebP 或 JPG，单张不超过 6MB；上传后还需保存资料才会显示。</view></view>
+      <view class="form-field"><text class="field-label">图片说明</text><input class="field-input" value="{{draft.image_alt}}" data-field="image_alt" placeholder="简短描述图片内容" bindinput="setField" /></view>
+      <view class="form-field"><text class="field-label">图片来源</text><input class="field-input" value="{{draft.image_source_url}}" data-field="image_source_url" placeholder="官方页面或授权来源；未知可留空" bindinput="setField" /></view>
+      <view class="publish-row"><view><view class="field-label">发布到小程序</view><view class="hint">开启后所有用户可见；保存前会再次确认。</view></view><switch checked="{{draft.is_published}}" color="#d9ae36" bindchange="setPublished" /></view>
+      <view wx:if="{{statusText}}" class="status-message">{{statusText}}</view>
+      <button class="primary-button save-button" loading="{{busy}}" disabled="{{busy}}" bindtap="save">{{busy ? '正在保存' : '保存资料'}}</button>
+    </view>
+  </view>
+
+  <view wx:if="{{loading}}" class="loading-card">正在安全读取基地资料…</view>
+  <view wx:if="{{errorText}}" class="error-card">{{errorText}}</view>
+  <view class="principle">资料必须有可靠依据；未核实的信息请留空，不要猜填。</view>
+</view>

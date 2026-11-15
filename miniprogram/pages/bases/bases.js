@@ -243,6 +243,10 @@ Page({
     wx.navigateTo({ url: "/pages/favorites/favorites" });
   },
 
+  openAdmin() {
+    wx.navigateTo({ url: "/pages/bases-admin/bases-admin" });
+  },
+
   onUnload() {
     clearTimeout(this.searchTimer);
     this.stopRemoteSync();

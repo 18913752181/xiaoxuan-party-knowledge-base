@@ -9,7 +9,8 @@
     "pages/bases/bases",
     "pages/bases-detail/bases-detail",
     "pages/bases-plan/bases-plan",
-    "pages/favorites/favorites"
+    "pages/favorites/favorites",
+    "pages/bases-admin/bases-admin"
   ],
   "window": {
     "navigationBarTitleText": "喵喵工具箱",
