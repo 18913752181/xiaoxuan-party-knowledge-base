@@ -190,9 +190,12 @@ export function MaterialDetailClient({ initialMaterial, initialMaterials }: { in
           ) : null}
 
           <div className="mt-7 flex flex-wrap gap-3">
-            <button type="button" onClick={() => void download()} disabled={isDownloading || !material.file_url} className="disabled:cursor-not-allowed disabled:opacity-50 rounded-xl border border-[#eee1c7] bg-[#fff9ec] px-7 py-3 text-sm font-medium text-[#80612e] transition-[background-color,transform] duration-150 hover:border-[#e3c98f] hover:bg-[#fff1d2] active:scale-[0.98]">
+            {!material.file_url && /^https?:\/\//i.test(material.source || "") ? (
+              <a href={material.source} target="_blank" rel="noopener noreferrer" className="rounded-xl border border-brand-line bg-white px-7 py-3 text-sm font-medium text-brand-ink">查看原文</a>
+            ) : null}
+            {material.file_url || !/^https?:\/\//i.test(material.source || "") ? <button type="button" onClick={() => void download()} disabled={isDownloading || !material.file_url} className="disabled:cursor-not-allowed disabled:opacity-50 rounded-xl border border-[#eee1c7] bg-[#fff9ec] px-7 py-3 text-sm font-medium text-[#80612e] transition-[background-color,transform] duration-150 hover:border-[#e3c98f] hover:bg-[#fff1d2] active:scale-[0.98]">
               {isDownloading ? "下载中…" : material.file_url ? "下载" : "暂无文件"}
-            </button>
+            </button> : null}
             <button type="button" onClick={onToggleFavorite} className={`rounded-xl border px-6 py-3 text-sm transition-transform duration-150 active:scale-[0.98] ${isFavorite ? "border-[#c79b52] bg-[#fff8e8] text-[#8a6b50]" : "border-brand-line bg-white text-neutral-600"}`}>
               {isFavorite ? "已收藏" : "收藏资料"}
             </button>

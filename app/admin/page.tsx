@@ -2,6 +2,11 @@ import Link from "next/link";
 
 const links = [
   {
+    href: "/admin/production",
+    title: "资料生产中心",
+    description: "发现候选资源，核验来源与授权，审核后发布。"
+  },
+  {
     href: "/admin/work-cat",
     title: "工作小猫",
     description: "查看 Dimmo 今日接待、待小宣回复的专业问题与用户留言。"

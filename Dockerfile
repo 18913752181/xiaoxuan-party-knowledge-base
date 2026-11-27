@@ -14,7 +14,7 @@ ENV NEXT_PUBLIC_SITE_URL=$NEXT_PUBLIC_SITE_URL
 ENV NEXT_TELEMETRY_DISABLED=1
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
-RUN npm run build
+RUN npm run build && node scripts/build-production-worker.cjs
 
 FROM node:20-bookworm-slim AS runner
 WORKDIR /app
@@ -29,6 +29,7 @@ ENV HOSTNAME=0.0.0.0
 
 COPY --from=builder /app/.next/standalone ./
 COPY --from=builder /app/.next/static ./.next/static
+COPY --from=builder /app/.production-worker ./.production-worker
 COPY --from=builder /app/public ./public
 COPY --from=builder /app/content /app/seed/content
 COPY --from=builder /app/data /app/seed/data

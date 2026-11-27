@@ -35,6 +35,7 @@ export type MaterialFile = {
 };
 
 export type GenerateInput = {
+  productionId?: string;
   title: string;
   category: string;
   topic?: string;
@@ -240,7 +241,7 @@ const collectUnitDirs = async () => {
     if (!categoryEntry.isDirectory()) continue;
     const categoryPath = path.join(contentRoot, categoryEntry.name);
     const unitEntries = await readdir(categoryPath, { withFileTypes: true });
-    for (const unitEntry of unitEntries) if (unitEntry.isDirectory()) dirs.push(path.join(categoryPath, unitEntry.name));
+    for (const unitEntry of unitEntries) if (unitEntry.isDirectory() && !unitEntry.name.startsWith(".")) dirs.push(path.join(categoryPath, unitEntry.name));
   }
   return dirs;
 };
@@ -444,7 +445,7 @@ async function getContentSnapshot(): Promise<ContentSnapshot> {
 
 export async function listContentUnits(options: ListOptions = {}) {
   const { units } = await getContentSnapshot();
-  return units.filter((unit) => options.includeHidden || (!unit.meta.hidden && unit.meta.status !== "hidden"));
+  return units.filter((unit) => options.includeHidden || (!unit.meta.hidden && unit.meta.status === "published"));
 }
 
 async function findContentDirectory(slug: string) {
@@ -480,7 +481,7 @@ export async function getContentUnitBySlug(slug: string, options: ListOptions = 
   const dir = await findContentDirectory(slug);
   const unit = dir ? await loadUnit(dir) : null;
   if (unit?.slug !== slug) return null;
-  if (!unit || (!options.includeHidden && (unit.meta.hidden || unit.meta.status === "hidden"))) return null;
+  if (!unit || (!options.includeHidden && (unit.meta.hidden || unit.meta.status !== "published"))) return null;
   return unit;
 }
 
@@ -491,8 +492,11 @@ export async function createContentUnit(input: GenerateInput) {
   const topic = input.topic || category;
   const folderPath = normalizeFolderPath(input.folderPath);
   const stage = input.stage || "";
-  const slug = await createUniqueSlug(title);
-  const dir = path.join(contentRoot, category, slug);
+  if (input.productionId && !/^[0-9a-f]{8}-[0-9a-f-]{27}$/i.test(input.productionId)) throw new Error("Invalid production ID.");
+  const slug = input.productionId ? "production-" + input.productionId : await createUniqueSlug(title);
+  const finalDir = path.join(contentRoot, category, slug);
+  if (input.productionId && existsSync(finalDir)) throw new Error("Production draft already exists.");
+  const dir = input.productionId ? path.join(contentRoot, category, ".production-" + randomUUID()) : finalDir;
   const summary = input.summary || input.content?.trim().slice(0, 160) || "";
   const relatedMap = normalizeRelated(input);
   const tags = input.tags?.length ? input.tags : [topic, stage, title].filter(Boolean);
@@ -565,8 +569,9 @@ export async function createContentUnit(input: GenerateInput) {
   await writeJson(path.join(dir, "files.json"), files);
   await writeJson(path.join(dir, "tags.json"), tags);
   await writeJson(path.join(dir, "meta.json"), meta);
+  if (input.productionId) await rename(dir, finalDir);
   invalidateContentIndex(true);
-  return { slug, dir, meta };
+  return { slug, dir: finalDir, meta };
 }
 
 export async function updateContentUnit(slug: string, input: Partial<GenerateInput>) {

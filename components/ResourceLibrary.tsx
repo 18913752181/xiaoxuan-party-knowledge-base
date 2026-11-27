@@ -537,13 +537,14 @@ export function ResourceLibrary({
                     <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-neutral-400">
                       <span>更新 {formatDisplayDay(material.updated_at)}</span>
                       {material.downloadable || material.file_url ? null : <span>仅查看</span>}
-                      {hasFillingGuide(material) ? <span className="text-[#7d6268]">含填写说明</span> : null}
+                      {material.file_url && hasFillingGuide(material) ? <span className="text-[#7d6268]">含填写说明</span> : null}
                     </div>
                     </div>
                   </div>
                   <div className="flex items-center gap-2 md:justify-end">
                     <button type="button" onClick={() => onToggleFavorite(material)} aria-label={isFavorite ? "取消收藏" : "收藏资料"} className="flex h-11 w-11 items-center justify-center rounded-xl border border-brand-line text-lg text-[#a7793b] transition-[border-color,background-color,transform] duration-150 ease-out hover:border-[#e2c693] hover:bg-[#fffaf0] active:scale-[0.97]">{isFavorite ? "★" : "☆"}</button>
-                    <button type="button" onClick={() => void download(material)} disabled={Boolean(downloadingSlug)} className="disabled:cursor-not-allowed disabled:opacity-50 min-h-11 rounded-xl border border-[#eee1c7] bg-[#fff9ec] px-5 py-2.5 text-sm font-medium text-[#80612e] transition-[background-color,border-color,transform] duration-150 ease-out hover:border-[#e3c98f] hover:bg-[#fff1d2] active:scale-[0.97]">{downloadingSlug === slug ? "下载中…" : "下载"}</button>
+                    {material.file_url ? <button type="button" onClick={() => void download(material)} disabled={Boolean(downloadingSlug)} className="disabled:cursor-not-allowed disabled:opacity-50 min-h-11 rounded-xl border border-[#eee1c7] bg-[#fff9ec] px-5 py-2.5 text-sm font-medium text-[#80612e] transition-[background-color,border-color,transform] duration-150 ease-out hover:border-[#e3c98f] hover:bg-[#fff1d2] active:scale-[0.97]">{downloadingSlug === slug ? "下载中…" : "下载"}</button>
+                      : <Link href={"/materials/" + slug} className="min-h-11 rounded-xl border border-brand-line bg-white px-5 py-2.5 text-sm">查看资料</Link>}
                   </div>
                 </article>
               );
