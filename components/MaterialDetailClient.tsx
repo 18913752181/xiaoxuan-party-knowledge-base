@@ -214,51 +214,79 @@ export function MaterialDetailClient({ initialMaterial, initialMaterials }: { in
               <p className="text-xs text-neutral-400">所属专题</p>
               <p className="mt-1 font-medium text-neutral-700">{material.topic || material.category}</p>
             </div>
-            <div>
-              <p className="text-xs text-neutral-400">下载数</p>
-              <p className="mt-1 font-medium text-neutral-700">{material.download_count}</p>
-            </div>
-            <div>
-              <p className="text-xs text-neutral-400">收藏数</p>
-              <p className="mt-1 font-medium text-neutral-700">{material.favorite_count}</p>
-            </div>
+            {material.download_count > 0 ? (
+              <div>
+                <p className="text-xs text-neutral-400">下载数</p>
+                <p className="mt-1 font-medium text-neutral-700">{material.download_count}</p>
+              </div>
+            ) : null}
+            {material.favorite_count > 0 ? (
+              <div>
+                <p className="text-xs text-neutral-400">收藏数</p>
+                <p className="mt-1 font-medium text-neutral-700">{material.favorite_count}</p>
+              </div>
+            ) : null}
           </div>
         </div>
 
-        <div className="grid gap-0 p-6 md:p-8">
-          {hasKnowledgeContent(material.note) ? <DetailSection title="小宣提醒">{blocks(material.note)}</DetailSection> : null}
-          {hasKnowledgeContent(policyContent) ? <DetailSection title="制度依据">{policyLinks(policyContent!)}</DetailSection> : null}
-          {hasKnowledgeContent(noticeContent) ? <DetailSection title="填写说明与注意事项">{blocks(noticeContent)}</DetailSection> : null}
-          {hasKnowledgeContent(material.faq) ? <DetailSection title="常见问题">{blocks(material.faq)}</DetailSection> : null}
-
-          {hasKnowledgeNetwork ? <section id="knowledge-network" className="border-t border-brand-line py-6 first:border-t-0 first:pt-0 last:pb-0">
-            <p className="text-sm font-medium text-brand-red">关联知识</p>
-            <h2 className="mt-2 text-2xl font-semibold text-brand-ink">知识网络</h2>
-            <div className="mt-6 grid gap-4 md:grid-cols-2">
-              {previousLinks.length ? <NetworkList title="上一步工作" items={previousLinks} /> : null}
-              {nextLinks.length ? <NetworkList title="下一步工作" items={nextLinks} /> : null}
+        <div className="px-4 pb-6 sm:px-6 md:px-8">
+          <section aria-labelledby="material-card-heading" className="rounded-2xl border border-brand-line bg-white p-4 sm:p-6">
+            <h2 id="material-card-heading" className="mb-4 text-sm font-medium text-neutral-600">资料卡</h2>
+            <div className="flex items-start gap-4">
+              <span className="grid min-h-16 w-16 shrink-0 place-items-center rounded-xl bg-neutral-100 text-xs font-semibold text-slate-700" aria-label="文件类型">
+                {material.file_name?.match(/\.([a-z0-9]{2,5})$/i)?.[1].toUpperCase() || material.file_type || "资料"}
+              </span>
+              <div className="min-w-0">
+                <p className="break-words text-lg font-semibold text-brand-ink">{displayMaterialTitle(material.title)}</p>
+                {hasKnowledgeContent(material.scenarios) ? <div className="mt-1 text-sm leading-6 text-neutral-600">{blocks(material.scenarios)}</div> : null}
+              </div>
             </div>
-          </section> : null}
+            <dl className="mt-4 divide-y divide-brand-line border-t border-brand-line text-sm leading-6">
+              {hasKnowledgeContent(policyContent) ? <MaterialCardRow label="制度依据">{policyLinks(policyContent!)}</MaterialCardRow> : null}
+              <MaterialCardRow label="资料性质">{material.file_url ? "下载资料" : "在线资料"} · {material.topic || material.category}</MaterialCardRow>
+              {hasKnowledgeContent(noticeContent) || hasKnowledgeContent(material.process) || hasKnowledgeContent(material.faq) ? (
+                <MaterialCardRow label="配套内容">
+                  {[[noticeContent, "填写说明与注意事项"], [material.process, "工作流程"], [material.faq, "常见问题"]].map(([content, label]) => hasKnowledgeContent(content) ? (
+                    <details key={label} className="py-1">
+                      <summary className="cursor-pointer font-medium">{label}</summary>
+                      <div className="mt-2 text-neutral-600">{blocks(content)}</div>
+                    </details>
+                  ) : null)}
+                </MaterialCardRow>
+              ) : null}
+              <MaterialCardRow label="最近更新">{formatDisplayDay(material.updated_at)}</MaterialCardRow>
+            </dl>
+            {hasKnowledgeContent(material.note) ? <aside className="mt-4 rounded-xl bg-neutral-100 p-4 text-sm leading-6 text-neutral-700">
+              <p className="mb-1 font-semibold text-brand-ink">使用提示</p>{blocks(material.note)}
+            </aside> : null}
+            {hasKnowledgeNetwork ? <section id="knowledge-network" className="mt-4 border-t border-brand-line pt-4">
+              <h3 className="text-sm font-semibold text-brand-ink">知识网络</h3>
+              <div className="mt-3 grid gap-4 sm:grid-cols-2">
+                {previousLinks.length ? <NetworkList title="上一步工作" items={previousLinks} /> : null}
+                {nextLinks.length ? <NetworkList title="下一步工作" items={nextLinks} /> : null}
+              </div>
+            </section> : null}
+          </section>
         </div>
       </article>
     </section>
   );
 }
 
-function DetailSection({ title, children }: { title: string; children: React.ReactNode }) {
+function MaterialCardRow({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <section className="border-t border-brand-line py-6 first:border-t-0 first:pt-0 last:pb-0">
-      <h2 className="text-lg font-semibold text-brand-ink">{title}</h2>
-      <div className="mt-3 grid gap-3">{children}</div>
-    </section>
+    <div className="grid grid-cols-[5.5rem_minmax(0,1fr)] gap-2 py-3 sm:grid-cols-[7rem_minmax(0,1fr)]">
+      <dt className="text-neutral-500">{label}</dt>
+      <dd className="min-w-0 break-words text-brand-ink">{children}</dd>
+    </div>
   );
 }
 
 function NetworkList({ title, items }: { title: string; items: Material[] }) {
   return (
-    <div className="rounded-xl border border-brand-line bg-white p-4">
-      <h3 className="font-semibold text-brand-ink">{title}</h3>
-      <ul className="mt-3 grid gap-2 text-sm text-neutral-700">
+    <div className="min-w-0">
+      <h4 className="text-sm font-medium text-neutral-600">{title}</h4>
+      <ul className="mt-2 grid gap-2 break-words text-sm">
         {items.map((item) => (
           <li key={item.slug || item.id}>
             <Link href={`/materials/${item.slug || item.id}`} className="text-brand-red transition-colors duration-150 hover:text-brand-darkRed">{displayMaterialTitle(item.title)}</Link>
