@@ -3,6 +3,7 @@ import { applyAuthCookies, getServerSession } from "@/lib/server-auth";
 import { getMembership } from "@/lib/membership";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import { listContentUnits } from "@/lib/content-units";
+import { getOrderStats } from "@/lib/admin-order-stats";
 
 export const dynamic = "force-dynamic";
 const orderLimit = 500;
@@ -13,16 +14,17 @@ export async function GET() {
   const profile = await getMembership(session.user.id, session.accessToken);
   if (!profile.is_admin) return NextResponse.json({ error: "无权查看订单。" }, { status: 403 });
   const admin = getSupabaseAdmin();
-  const [membership, materials] = await Promise.all([
+  const [membership, materials, summary] = await Promise.all([
     admin.from("membership_orders")
       .select("id,out_trade_no,email,description,amount_total,status,wechat_transaction_id,paid_at,member_expires_at,created_at")
       .order("created_at", { ascending: false }).limit(orderLimit),
     admin.from("material_purchase_orders")
       .select("out_trade_no,user_id,first_slug,second_slug,amount_total,status,transaction_id,paid_at,created_at")
-      .order("created_at", { ascending: false }).limit(orderLimit)
+      .order("created_at", { ascending: false }).limit(orderLimit),
+    getOrderStats(admin).then((data) => ({ data, error: null })).catch((error: unknown) => ({ data: null, error }))
   ]);
-  if (membership.error || materials.error) {
-    console.error("Admin order lookup failed", membership.error || materials.error);
+  if (membership.error || materials.error || summary.error || !summary.data) {
+    console.error("Admin order lookup failed", membership.error || materials.error || summary.error);
     return NextResponse.json({ error: "订单读取失败，请稍后重试。" }, { status: 500 });
   }
 
@@ -55,7 +57,7 @@ export async function GET() {
       created_at: order.created_at
     }))
   ].sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at)).slice(0, orderLimit);
-  const response = NextResponse.json({ orders }, { headers: { "Cache-Control": "private, no-store" } });
+  const response = NextResponse.json({ orders, stats: summary.data }, { headers: { "Cache-Control": "private, no-store" } });
   if (session.refreshedTokens) applyAuthCookies(response, session.refreshedTokens);
   return response;
 }

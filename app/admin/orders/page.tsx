@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import type { OrderStats, OrderStatsGroup } from "@/lib/admin-order-stats";
 
 type Order = {
   id: string;
@@ -25,9 +26,48 @@ const statusText: Record<string, string> = {
 };
 
 const orderType = { membership: "会员", single: "单份资料", pair: "双份资料" };
+const money = (cents: number) => "¥" + (cents / 100).toLocaleString("zh-CN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+function OrderSummary({ stats }: { stats: OrderStats }) {
+  const groups: Array<{ label: string; data: OrderStatsGroup; membership?: boolean }> = [
+    { label: "年费会员", data: stats.annual, membership: true },
+    { label: "月费会员", data: stats.monthly, membership: true },
+    { label: "单份资料", data: stats.single },
+    { label: "多份资料", data: stats.pair }
+  ];
+  if (stats.quarterly.orders) groups.push({ label: "季费会员", data: stats.quarterly, membership: true });
+  if (stats.otherMembership.orders) groups.push({ label: "其他会员", data: stats.otherMembership, membership: true });
+  return (
+    <section className="mt-7" aria-label="订单收入统计">
+      <div className="rounded-2xl border border-[#e5ded2] bg-white px-5 py-5 sm:px-6">
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <h2 className="text-sm text-[#59625d]">累计实收</h2>
+            <p className="mt-2 text-3xl font-semibold tabular-nums">{money(stats.revenue)}</p>
+          </div>
+          <p className="text-sm text-neutral-500">{stats.orders.toLocaleString("zh-CN")} 笔已支付订单</p>
+        </div>
+        <dl className="mt-5 grid grid-cols-2 gap-x-6 gap-y-5 border-t border-[#eee8df] pt-5 lg:grid-cols-4">
+          {groups.map(({ label, data, membership }) => (
+            <div key={label}>
+              <dt className="text-sm text-[#59625d]">{label}</dt>
+              <dd className="mt-2 text-xl font-semibold tabular-nums">
+                {membership ? data.members.toLocaleString("zh-CN") + " 人" : data.orders.toLocaleString("zh-CN") + " 次"}
+              </dd>
+              {membership ? <dd className="mt-1 text-xs text-neutral-500">{data.orders.toLocaleString("zh-CN")} 笔订单</dd> : null}
+              <dd className="mt-2 text-sm tabular-nums">{money(data.revenue)}</dd>
+            </div>
+          ))}
+        </dl>
+      </div>
+      <p className="mt-3 text-xs leading-relaxed text-neutral-500">统计全部历史已支付订单，已退款不计收入。会员人数按各套餐付费账号去重，续费计入订单和收入。</p>
+    </section>
+  );
+}
 
 export default function AdminOrdersPage() {
   const [orders, setOrders] = useState<Order[]>([]);
+  const [stats, setStats] = useState<OrderStats | null>(null);
   const [message, setMessage] = useState("正在读取订单…");
 
   useEffect(() => {
@@ -36,6 +76,7 @@ export default function AdminOrdersPage() {
         const data = await response.json();
         if (!response.ok) throw new Error(data.error || "订单读取失败。");
         setOrders(data.orders || []);
+        setStats(data.stats);
         setMessage("");
       })
       .catch((error) => setMessage(error.message));
@@ -52,6 +93,7 @@ export default function AdminOrdersPage() {
           </div>
         </div>
         {message ? <p className="mt-6 rounded-xl bg-white p-4 text-sm text-[#a64550]">{message}</p> : null}
+        {stats ? <OrderSummary stats={stats} /> : null}
         <div className="mt-7 overflow-x-auto rounded-2xl border border-[#e5ded2] bg-white">
           <table className="min-w-[1050px] w-full text-left text-sm">
             <thead className="bg-[#f0ece4] text-[#59625d]">
