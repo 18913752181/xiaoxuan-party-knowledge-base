@@ -10,6 +10,7 @@ type Order = {
   out_trade_no: string;
   email?: string;
   user_id?: string;
+  internal?: boolean;
   description?: string;
   first_material?: string;
   second_material?: string;
@@ -60,7 +61,7 @@ function OrderSummary({ stats }: { stats: OrderStats }) {
           ))}
         </dl>
       </div>
-      <p className="mt-3 text-xs leading-relaxed text-neutral-500">统计全部历史已支付订单，已退款不计收入。会员人数按各套餐付费账号去重，续费计入订单和收入。</p>
+      <p className="mt-3 text-xs leading-relaxed text-neutral-500">统计全部历史已支付订单，已排除内部账号及退款订单。会员人数按各套餐付费账号去重，续费计入订单和收入。</p>
     </section>
   );
 }
@@ -109,7 +110,10 @@ export default function AdminOrdersPage() {
               {orders.map((order) => (
                 <tr key={order.kind + ":" + order.id}>
                   <td className="px-4 py-4 font-mono text-xs">{order.out_trade_no}</td>
-                  <td className="max-w-[18rem] break-all px-4 py-4">{order.email || order.user_id || "-"}</td>
+                  <td className="max-w-[18rem] break-all px-4 py-4">
+                    {order.email || order.user_id || "-"}
+                    {order.internal ? <p className="mt-1 text-xs text-[#8a6b50]">内部账号 · 不计入统计</p> : null}
+                  </td>
                   <td className="min-w-36 px-4 py-4">
                     <span className="font-medium">{orderType[order.kind]}</span>
                     {order.kind === "membership" && order.description ? <p className="mt-1 text-neutral-600">{order.description}</p> : null}

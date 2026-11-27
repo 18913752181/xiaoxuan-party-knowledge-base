@@ -3,7 +3,7 @@ import { applyAuthCookies, getServerSession } from "@/lib/server-auth";
 import { getMembership } from "@/lib/membership";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import { listContentUnits } from "@/lib/content-units";
-import { getOrderStats } from "@/lib/admin-order-stats";
+import { getInternalOrderUserIds, getOrderStats, isInternalOrderEmail } from "@/lib/admin-order-stats";
 
 export const dynamic = "force-dynamic";
 const orderLimit = 500;
@@ -14,14 +14,21 @@ export async function GET() {
   const profile = await getMembership(session.user.id, session.accessToken);
   if (!profile.is_admin) return NextResponse.json({ error: "无权查看订单。" }, { status: 403 });
   const admin = getSupabaseAdmin();
+  let internalUserIds: Set<string>;
+  try {
+    internalUserIds = await getInternalOrderUserIds(admin);
+  } catch (error) {
+    console.error("Internal order accounts lookup failed", error);
+    return NextResponse.json({ error: "订单统计暂时不可用，请稍后重试。" }, { status: 503 });
+  }
   const [membership, materials, summary] = await Promise.all([
     admin.from("membership_orders")
-      .select("id,out_trade_no,email,description,amount_total,status,wechat_transaction_id,paid_at,member_expires_at,created_at")
+      .select("id,out_trade_no,user_id,email,description,amount_total,status,wechat_transaction_id,paid_at,member_expires_at,created_at")
       .order("created_at", { ascending: false }).limit(orderLimit),
     admin.from("material_purchase_orders")
       .select("out_trade_no,user_id,first_slug,second_slug,amount_total,status,transaction_id,paid_at,created_at")
       .order("created_at", { ascending: false }).limit(orderLimit),
-    getOrderStats(admin).then((data) => ({ data, error: null })).catch((error: unknown) => ({ data: null, error }))
+    getOrderStats(admin, internalUserIds).then((data) => ({ data, error: null })).catch((error: unknown) => ({ data: null, error }))
   ]);
   if (membership.error || materials.error || summary.error || !summary.data) {
     console.error("Admin order lookup failed", membership.error || materials.error || summary.error);
@@ -41,13 +48,17 @@ export async function GET() {
   const titles = new Map(units.map((unit) => [unit.slug, unit.meta.title]));
   const emails = new Map(profileResults.flatMap(({ data }) => (data || []).map((user) => [user.id, user.email] as const)));
   const orders = [
-    ...(membership.data || []).map((order) => ({ ...order, kind: "membership" })),
+    ...(membership.data || []).map((order) => ({
+      ...order, kind: "membership",
+      internal: internalUserIds.has(order.user_id) || isInternalOrderEmail(order.email)
+    })),
     ...materialRows.map((order) => ({
       id: order.out_trade_no,
       out_trade_no: order.out_trade_no,
       kind: order.amount_total === 490 ? "pair" : "single",
       email: emails.get(order.user_id) || null,
       user_id: order.user_id,
+      internal: internalUserIds.has(order.user_id),
       first_material: titles.get(order.first_slug) || order.first_slug,
       second_material: order.second_slug ? titles.get(order.second_slug) || order.second_slug : null,
       amount_total: order.amount_total,
