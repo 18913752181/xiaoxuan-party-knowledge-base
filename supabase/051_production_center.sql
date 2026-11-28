@@ -25,8 +25,9 @@ create table public.production_sources (
 insert into public.production_sources(id,name,hosts,seeds,mode,access_evidence,access_checked_at) values
  ('12371','共产党员网',array['www.12371.cn','news.12371.cn','fuwu.12371.cn'],array['https://www.12371.cn/special/dnfg/'],'public_metadata','公开栏目元数据；每次请求仍需核对 robots。https://www.12371.cn/robots.txt',now()),
  ('people','中国共产党新闻网',array['cpc.people.com.cn'],array['https://cpc.people.com.cn/'],'manual','自动访问条件待人工确认',null),
- ('ccdi','中央纪委国家监委',array['www.ccdi.gov.cn'],array['https://www.ccdi.gov.cn/'],'manual','自动访问条件待人工确认',null),
- ('zjdj','浙江党建网',array['www.zjdj.com.cn'],array['https://www.zjdj.com.cn/'],'manual','自动访问条件待人工确认',null),
+ ('tjnu','天津师范大学党委组织部',array['zzb.tjnu.edu.cn'],array['https://zzb.tjnu.edu.cn/cybg.htm'],'public_metadata','公开栏目小样本采集验证通过；运行时检查 robots。',now()),
+ ('gduf','广东金融学院党委组织部',array['zzb.gduf.edu.cn'],array['https://zzb.gduf.edu.cn/xgxz/3.htm'],'public_metadata','公开栏目小样本采集验证通过；运行时检查 robots。',now()),
+ ('bjszjggw','北京市直机关党建',array['www.bjszjggw.gov.cn'],array['https://www.bjszjggw.gov.cn/res/bulletin/1017_13115/1734773512079.html'],'manual','人工导入公开实务资源线索',null),
  ('gwsoso','公文搜',array['www.gwsoso.com','gwsoso.com'],array['https://www.gwsoso.com/'],'manual','人工导入链接及合法元数据；自动访问条件和商业许可待确认',null);
 
 create table public.production_candidates (
@@ -96,8 +97,31 @@ create table public.production_events (
 create table public.production_usage (
   day date primary key,
   requests integer not null default 0,
-  ai_calls integer not null default 0
+  ai_calls integer not null default 0,
+  discoveries integer not null default 0
 );
+
+create function public.production_add_discovery(p_source text,p_url text,p_title text,p_line text)
+returns boolean language plpgsql security definer set search_path=public as $$
+declare d date := (now() at time zone 'Asia/Shanghai')::date; used integer; candidate_id uuid;
+begin
+  if not exists(select 1 from production_settings where id and enabled) then return false; end if;
+  if not exists(select 1 from production_sources where id=p_source and enabled and mode='public_metadata') then return false; end if;
+  insert into production_usage(day) values(d) on conflict do nothing;
+  select discoveries into used from production_usage where day=d for update;
+  if exists(select 1 from production_candidates where url=p_url) then return true; end if;
+  if used>=20 then return false; end if;
+  insert into production_candidates(source_id,url,title,line) values(p_source,p_url,p_title,p_line)
+    on conflict(url) do nothing returning id into candidate_id;
+  if candidate_id is not null then
+    update production_usage set discoveries=discoveries+1 where day=d;
+    insert into production_tasks(dedupe_key,kind,payload)
+      values('analyze:'||candidate_id::text||':1','analyze',jsonb_build_object('candidate_id',candidate_id));
+    insert into production_events(candidate_id,action,detail)
+      values(candidate_id,'discovered',jsonb_build_object('url',p_url,'title',p_title));
+  end if;
+  return true;
+end $$;
 
 -- Atomic daily quota reservation. A failed call still consumes its reservation.
 create function public.production_reserve(p_kind text) returns boolean
@@ -194,6 +218,7 @@ begin
   if not exists(select 1 from profiles where id=p_actor and is_admin) then raise exception 'admin_required'; end if;
   select * into c from production_candidates where id=p_id for update;
   if not found or c.revision<>p_revision or c.reviewed_revision is distinct from c.revision then raise exception 'review_required'; end if;
+  if c.line='knowledge' then raise exception 'policy_reference_only'; end if;
   if c.status='published' then return c; end if;
   if c.status<>'approved' and not(c.status='publishing' and c.publish_started_at<now()-interval '5 minutes') then raise exception 'publish_busy_or_unapproved'; end if;
   update production_candidates set status='publishing',publish_token=gen_random_uuid(),publish_started_at=now(),material_slug=coalesce(material_slug,'production-'||id::text) where id=p_id returning * into c;

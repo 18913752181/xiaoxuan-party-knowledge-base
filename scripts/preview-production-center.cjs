@@ -12,12 +12,13 @@ const compile = (file) => ts.transpileModule(fs.readFileSync(path.join(root, fil
 }).outputText;
 const types = { exports: {} };
 new Function("exports", compile("lib/production/types.ts"))(types.exports);
-const { categories, canonicalUrl } = types.exports;
+const { categories, canonicalUrl, resourceLine } = types.exports;
 const sourceRows = [
   ["12371", "共产党员网", ["www.12371.cn", "news.12371.cn", "fuwu.12371.cn"], "https://www.12371.cn/special/dnfg/", "public_metadata"],
   ["people", "中国共产党新闻网", ["cpc.people.com.cn"], "https://cpc.people.com.cn/", "manual"],
-  ["ccdi", "中央纪委国家监委", ["www.ccdi.gov.cn"], "https://www.ccdi.gov.cn/", "manual"],
-  ["zjdj", "浙江党建网", ["www.zjdj.com.cn"], "https://www.zjdj.com.cn/", "manual"],
+  ["tjnu","天津师范大学党委组织部",["zzb.tjnu.edu.cn"],"https://zzb.tjnu.edu.cn/cybg.htm","public_metadata"],
+  ["gduf","广东金融学院党委组织部",["zzb.gduf.edu.cn"],"https://zzb.gduf.edu.cn/xgxz/3.htm","public_metadata"],
+  ["bjszjggw","北京市直机关党建",["www.bjszjggw.gov.cn"],"https://www.bjszjggw.gov.cn/res/bulletin/1017_13115/1734773512079.html","manual"],
   ["gwsoso", "公文搜", ["www.gwsoso.com", "gwsoso.com"], "https://www.gwsoso.com/", "manual"]
 ];
 const sources = sourceRows.map(([id, name, hosts, seed, mode]) => ({
@@ -41,6 +42,7 @@ const items = samples.map(([title, url, score, category]) => ({
   reviewed_revision: null, staged_file: null, material_slug: null, publish_token: null,
   discovered_at: new Date().toISOString(), updated_at: new Date().toISOString()
 }));
+items.push({ ...items[0], id: crypto.randomUUID(), title: "党支部换届选举会务清单（演示）", category: "党支部换届与委员补选", topic: "换届选举", line: "material", summary: "核对会前准备、会议材料与会后归档的实务清单示例。" });
 let settings = { enabled: false, daily_requests: 60, daily_ai_calls: 10, weights: { authority: 30, practicality: 35, recency: 20, completeness: 15 } };
 const tasks = [], events = [], attachments = new Map();
 let eventId = 0;
@@ -80,7 +82,7 @@ function change(body) {
     if (!source || !body.title?.trim()) throw Error("请填写来源和标题");
     const url = canonicalUrl(body.url, source.hosts);
     if (items.some((item) => item.url === url)) throw Error("此链接已在候选区");
-    const item = { ...items[0], id: crypto.randomUUID(), ...body, url, revision: 1, status: "pending", rights: "unknown", staged_file: null, discovered_at: new Date().toISOString() };
+    const item = { ...items[0], id: crypto.randomUUID(), ...body, url, line: resourceLine(body.title), revision: 1, status: "pending", rights: "unknown", staged_file: null, discovered_at: new Date().toISOString() };
     items.unshift(item); record("manual_import", { url, title: item.title }, item.id); return { item };
   }
   const results = [];
@@ -98,6 +100,7 @@ function change(body) {
         if (item.policy_status === "outdated") throw Error("请核实制度状态");
         item.status = "approved"; item.reviewed_revision = item.revision;
       } else if (body.action === "publish") {
+        if (item.line === "knowledge") throw Error("制度原文仅可引用");
         if (item.status !== "approved" || item.reviewed_revision !== item.revision) throw Error("当前版本尚未审核通过");
         item.status = "published"; item.material_slug = "production-" + item.id;
       } else if (body.action === "withdraw") {
@@ -153,13 +156,15 @@ const server = http.createServer(async (request, response) => {
       if (request.method === "POST") return json(response, change(JSON.parse((await readBody(request)).toString("utf8"))));
       const p = url.searchParams;
       const filtered = items.filter((item) =>
+        item.line === (p.get("line") === "knowledge" ? "knowledge" : "material") &&
         (!p.get("status") || item.status === p.get("status")) &&
         (!p.get("source") || item.source_id === p.get("source")) &&
         (!p.get("category") || item.category === p.get("category")) &&
         (!p.get("q") || item.title.includes(p.get("q"))) &&
         (!p.get("score") || item.score >= Number(p.get("score"))));
       const start = (Number(p.get("page")) || 0) * 50;
-      return json(response, { items: filtered.slice(start, start + 50), sources, settings, tasks, events: events.slice(0, 30), categories, topics: ["发展党员", "换届选举", "三会一课", "组织生活会", "主题党日", "支部建设"], aiConfigured: false });
+      const references = items.filter((item) => item.line === "knowledge" && item.policy_status !== "outdated").map(({ id, title, url }) => ({ id, title, url }));
+      return json(response, { items: filtered.slice(start, start + 50), sources, settings, tasks, events: events.slice(0, 30), categories, references, topics: ["发展党员", "换届选举", "三会一课", "组织生活会", "主题党日", "支部建设"], aiConfigured: false });
     }
     if (url.pathname.startsWith("/materials/")) {
       response.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });

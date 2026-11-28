@@ -9,6 +9,7 @@ type Data = {
   tasks: Array<{ id: string; kind: string; status: string; attempts: number; last_error: string }>;
   events: Array<{ id: number; action: string; candidate_id: string | null; detail: unknown; created_at: string }>;
   aiConfigured: boolean;
+  references: Array<{ id: string; title: string; url: string }>;
 };
 const statusText: Record<string, string> = { pending: "待审核", approved: "已审核", returned: "退回处理", deferred: "暂缓", rejected: "不采用", publishing: "发布处理中", published: "已发布" };
 const field = "min-h-11 w-full rounded-lg border border-[#ddd7cb] bg-white px-3 py-2 text-sm";
@@ -19,13 +20,12 @@ export default function ProductionPage() {
   const [data, setData] = useState<Data | null>(null);
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
-  const [filters, setFilters] = useState({ status: "pending", source: "", q: "", category: "", score: "", from: "", page: "0" });
+  const [filters, setFilters] = useState({ line: "material", status: "pending", source: "", q: "", category: "", score: "", from: "", page: "0" });
   const [selected, setSelected] = useState<string[]>([]);
-  const [confirmation, setConfirmation] = useState({ content: false, rights: false, duplicate: false });
   const [version, setVersion] = useState(0);
   useEffect(() => {
     const controller = new AbortController();
-    setSelected([]); setConfirmation({ content: false, rights: false, duplicate: false });
+    setSelected([]);
     const timer = setTimeout(() => { void fetch("/api/admin/production?" + new URLSearchParams(filters), { cache: "no-store", signal: controller.signal })
       .then(async (response) => { const next = await response.json(); if (!response.ok) throw Error(next.error || "读取失败"); if (!controller.signal.aborted) setData(next); })
       .catch((error) => { if (!controller.signal.aborted) setMessage(error.message); });
@@ -77,6 +77,10 @@ export default function ProductionPage() {
         </details>
         <section className="mt-7" aria-label="候选资源审核">
           <h2 className="text-xl font-semibold">候选资源</h2>
+          <div className="mt-3 flex gap-2">
+            <button className={button} aria-pressed={filters.line === "material"} onClick={() => setFilter("line", "material")}>党建实务</button>
+            <button className={button} aria-pressed={filters.line === "knowledge"} onClick={() => setFilter("line", "knowledge")}>制度依据</button>
+          </div>
           <div className="mt-3 grid gap-3 sm:grid-cols-3 lg:grid-cols-6">
             <label className="text-xs">状态<select className={field} value={filters.status} onChange={(e) => setFilter("status", e.target.value)}><option value="">全部</option>{Object.entries(statusText).map(([key, text]) => <option key={key} value={key}>{text}</option>)}</select></label>
             <label className="text-xs">来源<select className={field} value={filters.source} onChange={(e) => setFilter("source", e.target.value)}><option value="">全部来源</option>{data.sources.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
@@ -87,10 +91,8 @@ export default function ProductionPage() {
           </div>
           {chosen.length ? <div className="my-4 grid gap-3 rounded-lg bg-[#eee9de] p-4 text-sm">
             <p>已选择 {chosen.length} 条，每次最多处理 10 条</p>
-            <div className="flex flex-wrap gap-4">{(["content", "rights", "duplicate"] as const).map((key) => <label key={key}><input type="checkbox" checked={confirmation[key]} onChange={(e) => setConfirmation((c) => ({ ...c, [key]: e.target.checked }))} /> {({ content: "已逐条核对简介与来源", rights: "已核对索引使用范围", duplicate: "已逐条确认重复或版本关联" })[key]}</label>)}</div>
             <div className="flex flex-wrap gap-2">
-              <button className={button} disabled={busy || !confirmation.content || !confirmation.rights} onClick={() => void send({ action: "approve", items: chosen, confirm: confirmation })}>审核知识索引</button>
-              {([["defer", "暂缓"], ["return", "退回"], ["reject", "不采用"], ["publish", "发布已审核资料"]] as const).map(([action, text]) => <button key={action} className={button} disabled={busy} onClick={() => void send({ action, items: chosen })}>{text}</button>)}
+              {([["defer", "暂缓"], ["return", "退回"], ["reject", "不采用"], ["publish", "发布已审核资料"]] as const).filter(([action]) => action !== "publish" || filters.line === "material").map(([action, text]) => <button key={action} className={button} disabled={busy || (action === "publish" && data.items.some((item) => selected.includes(item.id) && item.status !== "approved"))} onClick={() => void send({ action, items: chosen })}>{text}</button>)}
             </div>
           </div> : null}
           <div className="mt-4 grid gap-3">
@@ -140,6 +142,7 @@ export default function ProductionPage() {
 function CandidateEditor({ item, data, send, busy, uploadDone, report }: { item: Candidate; data: Data; send: Send; busy: boolean; uploadDone: () => void; report: (text: string) => void }) {
   const [confirm, setConfirm] = useState({ content: false, rights: false, policy: false, duplicate: false });
   const [uploading, setUploading] = useState(false);
+  const [policyBasis, setPolicyBasis] = useState(item.policy_basis);
   const frozen = ["published", "publishing"].includes(item.status);
   const entry = [{ id: item.id, revision: item.revision }];
   async function upload(event: FormEvent<HTMLFormElement>) {
@@ -166,12 +169,19 @@ function CandidateEditor({ item, data, send, busy, uploadDone, report }: { item:
       <label className="text-sm">原站发布时间<input name="published_date" defaultValue={item.published_date} maxLength={50} disabled={frozen} className={field} /></label>
       <label className="text-sm">任务分类<select name="category" defaultValue={item.category} disabled={frozen} className={field}>{data.categories.map((row) => <option key={row[0]}>{row[0]}</option>)}</select></label>
       <label className="text-sm">入库专题<select name="topic" defaultValue={item.topic} disabled={frozen} className={field}>{data.topics.map((topic) => <option key={topic}>{topic}</option>)}</select></label>
-      <label className="text-sm">生产线<select name="line" defaultValue={item.line} disabled={frozen} className={field}><option value="knowledge">免费知识索引</option><option value="material">付费实操资料</option></select></label>
+      <label className="text-sm">用途<select name="line" defaultValue={item.line} disabled={frozen} className={field}><option value="knowledge">制度依据（仅引用）</option><option value="material">党建实务资料</option></select></label>
       <label className="text-sm">使用权限<select name="rights" defaultValue={item.rights} disabled={frozen} className={field}><option value="unknown">待确认</option><option value="index_only">仅索引和链接</option><option value="original">宣知原创</option><option value="commercial_licensed">有商业授权</option></select></label>
       <label className="text-sm sm:col-span-2">审核后的简介<textarea name="summary" defaultValue={item.summary} disabled={frozen} maxLength={600} rows={3} className={field} /></label>
       <label className="text-sm sm:col-span-2">授权证明或原创制作记录<textarea name="rights_evidence" defaultValue={item.rights_evidence} disabled={frozen} rows={2} className={field} /></label>
       <label className="text-sm">制度状态<select name="policy_status" defaultValue={item.policy_status} disabled={frozen} className={field}><option value="unverified">待人工核实</option><option value="verified">已核验现行依据</option><option value="outdated">疑似失效/已修订</option></select></label>
-      <label className="text-sm sm:col-span-2">制度依据及官方原文链接<textarea name="policy_basis" defaultValue={item.policy_basis} disabled={frozen} rows={3} className={field} /></label>
+      {item.line === "material" ? <label className="text-sm sm:col-span-2">插入制度原文<select className={field} value="" disabled={frozen} onChange={(event) => {
+        const reference = data.references.find((entry) => entry.id === event.target.value);
+        if (reference) setPolicyBasis((current) => {
+          const link = reference.title.replace(/[|｜；;]/g, " ") + "｜" + reference.url;
+          return current.split("\n").includes(link) ? current : [current.trim(), link].filter(Boolean).join("\n");
+        });
+      }}><option value="">选择制度名称</option>{data.references.map((reference) => <option key={reference.id} value={reference.id}>{reference.title}</option>)}</select></label> : null}
+      <label className="text-sm sm:col-span-2">制度依据及官方原文链接<textarea name="policy_basis" value={policyBasis} onChange={(event) => setPolicyBasis(event.target.value)} disabled={frozen} rows={3} className={field} /></label>
       {!frozen ? <button className={button} disabled={busy}>保存修改并重新审核</button> : null}
     </form>
     {item.staged_file ? <a href={"/api/admin/production/" + item.id + "/file"} className="mt-3 inline-block text-sm underline">下载待审核附件：{item.staged_file.name}</a> : null}
@@ -183,9 +193,9 @@ function CandidateEditor({ item, data, send, busy, uploadDone, report }: { item:
       {(["content", "rights", "policy", "duplicate"] as const).map((key) => <label key={key}><input type="checkbox" checked={confirm[key]} onChange={(e) => setConfirm((c) => ({ ...c, [key]: e.target.checked }))} /> {({ content: "已逐项核对内容质量与来源", rights: "已核对发布范围及授权证据", policy: "已核验关键内容和现行制度依据", duplicate: "已确认重复提示及不同版本关系" })[key]}</label>)}
     </div> : null}
     <div className="mt-4 flex flex-wrap gap-2">
-      {!frozen ? <button className={button} disabled={busy || !confirm.content || !confirm.rights} onClick={() => void send({ action: "approve", items: entry, confirm })}>审核通过</button> : null}
+      {!frozen && item.line === "material" ? <button className={button} disabled={busy || !confirm.content || !confirm.rights} onClick={() => void send({ action: "approve", items: entry, confirm })}>审核通过</button> : null}
       {["pending", "returned"].includes(item.status) ? <button className={button} disabled={busy} onClick={() => void send({ action: "reanalyze", items: entry })}>重新初筛</button> : null}
-      {["approved", "publishing"].includes(item.status) ? <button className={button} disabled={busy} onClick={() => void send({ action: "publish", items: entry })}>{item.status === "publishing" ? "重试中断发布" : "发布入库"}</button> : null}
+      {item.line === "material" && ["approved", "publishing"].includes(item.status) ? <button className={button} disabled={busy} onClick={() => void send({ action: "publish", items: entry })}>{item.status === "publishing" ? "重试中断发布" : "发布入库"}</button> : null}
       {item.status === "published" ? <>
         <Link href={"/materials/" + item.material_slug} className={button}>查看发布页</Link>
         <button className={button} disabled={busy} onClick={() => void send({ action: "withdraw", items: entry })}>撤回并暂停下载</button>

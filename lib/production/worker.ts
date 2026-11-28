@@ -1,7 +1,7 @@
 import { readFile, readdir } from "node:fs/promises";
 import path from "node:path";
 import { ProductionDb } from "./db";
-import { canonicalUrl, type Candidate, type Settings, type Source, type Task } from "./types";
+import { canonicalUrl, resourceLine, type Candidate, type Settings, type Source, type Task } from "./types";
 import { extractLinks, extractMetadata, titleSimilarity } from "./extract";
 import { fetchMetadataPage } from "./net";
 import { analyzeResource } from "./analyze";
@@ -42,14 +42,6 @@ async function existingMaterialTitles() {
   }
   return titles;
 }
-async function addDiscovered(task: Task, source: Source, url: string, title: string) {
-  const inserted = await db.insert<Candidate>("production_candidates", { source_id: source.id, url, title }, true);
-  const item = inserted[0] || (await db.rows<Candidate>("production_candidates", { url: "eq." + url }))[0];
-  if (item && item.status === "pending" && !Object.keys(item.scores).length) {
-    await db.insert("production_tasks", { dedupe_key: "analyze:" + item.id + ":" + item.revision, kind: "analyze", payload: { candidate_id: item.id } }, true);
-  }
-  if (inserted[0]) await event(task, "discovered", { url, title }, inserted[0].id);
-}
 async function runTask(task: Task, settings: Settings) {
   if (task.kind === "discover") {
     const source = await sourceOf(task.payload.source_id || "");
@@ -62,10 +54,15 @@ async function runTask(task: Task, settings: Settings) {
       if (seen.has(next)) continue;
       seen.add(next);
       const page = await fetchMetadataPage(next, source, () => db.rpc<boolean>("production_reserve", { p_kind: "request" }));
-      const links = extractLinks(page.html, page.url, source.hosts);
+      const campusDirectory = source.id === "tjnu" || source.id === "gduf";
+      const links = extractLinks(page.html, page.url, source.hosts)
+        .filter((link) => !campusDirectory || /^\/info\/\d+\/\d+\.htm$/.test(new URL(link.url).pathname));
       for (const link of links.slice(0, 50)) {
-        await addDiscovered(task, source, link.url, link.title);
-        if (pending.length < source.max_pages * 2 && !seen.has(link.url)) pending.push(link.url);
+        const accepted = await db.rpc<boolean>("production_add_discovery", {
+          p_source: source.id, p_url: link.url, p_title: link.title, p_line: resourceLine(link.title)
+        });
+        if (!accepted) throw new Error("每日候选预算已用完或来源已暂停");
+        if (!campusDirectory && pending.length < source.max_pages * 2 && !seen.has(link.url)) pending.push(link.url);
       }
       await event(task, "page_processed", { url: page.url, links: links.length });
       const checkpoint = await db.update("production_tasks", { id: "eq." + task.id, lease_token: "eq." + task.lease_token, status: "eq.running" }, {

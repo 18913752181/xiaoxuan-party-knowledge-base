@@ -4,7 +4,7 @@ import path from "node:path";
 import { createContentUnit, getContentUnitBySlug, updateContentUnitMeta, fileTypeFromName } from "../content-units";
 import { listTopics } from "../topics";
 import { ProductionDb } from "./db";
-import { canonicalUrl, categories, type Candidate, type Settings, type Source } from "./types";
+import { canonicalUrl, categories, resourceLine, type Candidate, type Settings, type Source } from "./types";
 import { ruleAnalysis } from "./extract";
 
 const privateRoot = path.join(process.cwd(), "data", "production-staging");
@@ -41,7 +41,7 @@ export async function importResource(db: ProductionDb, body: Record<string, unkn
   const settings = (await db.rows<Settings>("production_settings"))[0];
   const analysis = ruleAnalysis(title, summary, source.id !== "gwsoso", settings.weights);
   const rows = await db.insert<Candidate>("production_candidates", {
-    source_id: source.id, url, title, summary, publisher: String(body.publisher || "").trim().slice(0, 120),
+    source_id: source.id, url, title, summary, line: resourceLine(title), publisher: String(body.publisher || "").trim().slice(0, 120),
     published_date: String(body.published_date || "").slice(0, 50), ...analysis
   }, true);
   const item = rows[0] || (await db.rows<Candidate>("production_candidates", { url: "eq." + url }))[0];

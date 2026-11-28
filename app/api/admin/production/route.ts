@@ -21,12 +21,14 @@ export async function GET(request: Request) {
     if (params.get("category")) filters.category = "eq." + params.get("category")!.slice(0, 50);
     if (params.get("score")) filters.score = "gte." + Math.min(100, Math.max(0, Number(params.get("score")) || 0));
     if (/^\d{4}-\d{2}-\d{2}$/.test(params.get("from") || "")) filters.discovered_at = "gte." + params.get("from") + "T00:00:00+08:00";
-    const [items, sources, settings, tasks, events, topics] = await Promise.all([
+    filters.line = params.get("line") === "knowledge" ? "eq.knowledge" : "eq.material";
+    const [items, sources, settings, tasks, events, topics, references] = await Promise.all([
       db.rows<Candidate>("production_candidates", filters), db.rows<Source>("production_sources", { order: "id.asc" }),
       db.rows<Settings>("production_settings"), db.rows("production_tasks", { order: "created_at.desc", limit: "20" }),
-      db.rows("production_events", { order: "id.desc", limit: "30" }), listTopics()
+      db.rows("production_events", { order: "id.desc", limit: "30" }), listTopics(),
+      db.rows("production_candidates", { line: "eq.knowledge", policy_status: "neq.outdated", select: "id,title,url", order: "title.asc", limit: "100" })
     ]);
-    return withAuthCookies(check.session, NextResponse.json({ items, sources, settings: settings[0], tasks, events, topics, categories, aiConfigured: Boolean(process.env.PRODUCTION_AI_API_KEY) }, { headers: { "Cache-Control": "private, no-store" } }));
+    return withAuthCookies(check.session, NextResponse.json({ items, sources, settings: settings[0], tasks, events, topics, categories, references, aiConfigured: Boolean(process.env.PRODUCTION_AI_API_KEY) }, { headers: { "Cache-Control": "private, no-store" } }));
   } catch (error) {
     return NextResponse.json({ error: error instanceof Error ? error.message : "生产中心暂时不可用" }, { status: 503 });
   }
@@ -93,6 +95,7 @@ export async function POST(request: Request) {
             await db.insert("production_tasks", { dedupe_key: "reanalyze:" + crypto.randomUUID(), kind: "analyze", payload: { candidate_id: item.id } });
             results.push({ id: item.id, ok: true });
           } else if (body.action === "publish") {
+            if (item.line === "knowledge") throw new Error("制度原文仅可引用，不能单独入库");
             results.push({ ...await publishCandidate(db, item.id, item.revision, actor), ok: true });
           } else if (body.action === "withdraw") {
             await withdrawCandidate(db, item, actor); results.push({ id: item.id, slug: item.material_slug, ok: true });

@@ -39,7 +39,14 @@ export const categories = [
   ["党内法规制度与实务指导", "支部建设", "党内法规", "条例", "规定", "办法", "工作指引"],
   ["党建工作表格与实用工具", "支部建设", "台账", "清单", "记录表", "工具"]
 ] as const;
-export const sourceHosts = ["www.12371.cn", "news.12371.cn", "fuwu.12371.cn", "cpc.people.com.cn", "www.ccdi.gov.cn", "www.zjdj.com.cn", "www.gwsoso.com", "gwsoso.com"];
+export const sourceHosts = ["www.12371.cn", "news.12371.cn", "fuwu.12371.cn", "cpc.people.com.cn", "zzb.tjnu.edu.cn", "zzb.gduf.edu.cn", "www.bjszjggw.gov.cn", "www.gwsoso.com", "gwsoso.com"];
+
+export function resourceLine(title: string) {
+  const name = title.trim().replace(/[》）)]$/, "");
+  return /(?:模板|范例|范文|清单|台账|流程|样表|案例|解读)/.test(name) ||
+    !/(?:党章|条例|规定|办法|规则|细则|准则|制度)(?:[（(]试行)?$/.test(name)
+    ? "material" : "knowledge";
+}
 
 export function canonicalUrl(value: string, hosts: readonly string[] = sourceHosts) {
   if (value.length > 2048) throw new Error("来源链接过长");
