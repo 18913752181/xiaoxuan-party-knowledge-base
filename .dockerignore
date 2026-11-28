@@ -15,5 +15,7 @@ miniprogram/config/*
 !miniprogram/config/education-bases.js
 !miniprogram/config/education-locations.js
 !miniprogram/config/education-guide-services.js
-# Ignore a stale, untracked production route that may remain on deployment hosts.
-app/admin/production/?slug?/
+# The tracked production admin is a single page; exclude untracked stale routes
+# left on deployment hosts, then explicitly keep the tracked page in the build.
+app/admin/production/*
+!app/admin/production/page.tsx
