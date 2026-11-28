@@ -22,6 +22,10 @@ export async function GET(request: Request) {
     if (params.get("score")) filters.score = "gte." + Math.min(100, Math.max(0, Number(params.get("score")) || 0));
     if (/^\d{4}-\d{2}-\d{2}$/.test(params.get("from") || "")) filters.discovered_at = "gte." + params.get("from") + "T00:00:00+08:00";
     filters.line = params.get("line") === "knowledge" ? "eq.knowledge" : "eq.material";
+    if (params.get("view") === "items") {
+      const items = await db.rows<Candidate>("production_candidates", filters);
+      return withAuthCookies(check.session, NextResponse.json({ items }, { headers: { "Cache-Control": "private, no-store" } }));
+    }
     const [items, sources, settings, tasks, events, topics, references] = await Promise.all([
       db.rows<Candidate>("production_candidates", filters), db.rows<Source>("production_sources", { order: "id.asc" }),
       db.rows<Settings>("production_settings"), db.rows("production_tasks", { order: "created_at.desc", limit: "20" }),

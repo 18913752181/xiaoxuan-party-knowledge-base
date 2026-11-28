@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { Candidate, Source, Settings } from "@/lib/production/types";
 
 type Data = {
@@ -23,11 +23,21 @@ export default function ProductionPage() {
   const [filters, setFilters] = useState({ line: "material", status: "pending", source: "", q: "", category: "", score: "", from: "", page: "0" });
   const [selected, setSelected] = useState<string[]>([]);
   const [version, setVersion] = useState(0);
+  const loadedVersion = useRef(-1);
   useEffect(() => {
     const controller = new AbortController();
     setSelected([]);
-    const timer = setTimeout(() => { void fetch("/api/admin/production?" + new URLSearchParams(filters), { cache: "no-store", signal: controller.signal })
-      .then(async (response) => { const next = await response.json(); if (!response.ok) throw Error(next.error || "读取失败"); if (!controller.signal.aborted) setData(next); })
+    const itemsOnly = loadedVersion.current === version;
+    const params = new URLSearchParams(filters);
+    if (itemsOnly) params.set("view", "items");
+    const timer = setTimeout(() => { void fetch("/api/admin/production?" + params, { cache: "no-store", signal: controller.signal })
+      .then(async (response) => {
+        const next = await response.json();
+        if (!response.ok) throw Error(next.error || "读取失败");
+        if (controller.signal.aborted) return;
+        setData((current) => itemsOnly && current ? { ...current, items: next.items } : next);
+        loadedVersion.current = version;
+      })
       .catch((error) => { if (!controller.signal.aborted) setMessage(error.message); });
     }, filters.q ? 300 : 0);
     return () => { clearTimeout(timer); controller.abort(); };

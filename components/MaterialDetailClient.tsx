@@ -82,14 +82,15 @@ function policyLinks(text: string) {
   );
 }
 
-function cleanNetworkItems(items?: string[]) {
-  return (items || []).map((item) => item.trim()).filter((item) => item && !["无", "暂无", "待补充"].includes(item));
-}
+type LinkedMaterial = { slug: string; title: string };
 
-export function MaterialDetailClient({ initialMaterial, initialMaterials }: { initialMaterial: Material; initialMaterials: Material[] }) {
+export function MaterialDetailClient({ initialMaterial, previousLinks, nextLinks }: {
+  initialMaterial: Material;
+  previousLinks: LinkedMaterial[];
+  nextLinks: LinkedMaterial[];
+}) {
   const router = useRouter();
   const [material, setMaterial] = useState<Material | null>(initialMaterial);
-  const [allMaterials] = useState<Material[]>(initialMaterials);
   const [favoriteSlugs, setFavoriteSlugs] = useState<string[]>([]);
   const [message, setMessage] = useState("");
   const [isDownloading, setIsDownloading] = useState(false);
@@ -154,18 +155,6 @@ export function MaterialDetailClient({ initialMaterial, initialMaterials }: { in
   const isFavorite = favoriteSlugs.includes(articleSlug);
   const policyContent = material.policyBasis || material.legal_basis;
   const noticeContent = material.notices || material.downloadNote;
-  const findLinkedMaterial = (reference: string) => {
-    const normalized = reference.trim();
-    if (!normalized) return null;
-    return allMaterials.find((item) => item.slug === normalized || item.id === normalized)
-      || allMaterials.find((item) => item.title === normalized)
-      || allMaterials.find((item) => item.title.includes(normalized) || normalized.includes(item.title))
-      || null;
-  };
-  const previousItems = cleanNetworkItems(material.relatedMap?.previous);
-  const nextItems = cleanNetworkItems(material.relatedMap?.next);
-  const previousLinks = previousItems.map(findLinkedMaterial).filter((item): item is Material => Boolean(item));
-  const nextLinks = nextItems.map(findLinkedMaterial).filter((item): item is Material => Boolean(item));
   const hasKnowledgeNetwork = previousLinks.length > 0 || nextLinks.length > 0;
 
   return (
@@ -257,14 +246,14 @@ function DetailSection({ title, children }: { title: string; children: React.Rea
   );
 }
 
-function NetworkList({ title, items }: { title: string; items: Material[] }) {
+function NetworkList({ title, items }: { title: string; items: LinkedMaterial[] }) {
   return (
     <div className="rounded-xl border border-brand-line bg-white p-4">
       <h3 className="font-semibold text-brand-ink">{title}</h3>
       <ul className="mt-3 grid gap-2 text-sm text-neutral-700">
         {items.map((item) => (
-          <li key={item.slug || item.id}>
-            <Link href={`/materials/${item.slug || item.id}`} className="text-brand-red transition-colors duration-150 hover:text-brand-darkRed">{displayMaterialTitle(item.title)}</Link>
+          <li key={item.slug}>
+            <Link href={`/materials/${item.slug}`} className="text-brand-red transition-colors duration-150 hover:text-brand-darkRed">{displayMaterialTitle(item.title)}</Link>
           </li>
         ))}
       </ul>

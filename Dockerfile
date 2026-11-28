@@ -28,6 +28,10 @@ ENV PORT=3000
 ENV HOSTNAME=0.0.0.0
 
 COPY --from=builder /app/.next/standalone ./
+COPY --from=deps /app/node_modules/sharp ./node_modules/sharp
+COPY --from=deps /app/node_modules/@img ./node_modules/@img
+COPY --from=deps /app/node_modules/detect-libc ./node_modules/detect-libc
+COPY --from=deps /app/node_modules/semver ./node_modules/semver
 COPY --from=builder /app/.next/static ./.next/static
 COPY --from=builder /app/.production-worker ./.production-worker
 COPY --from=builder /app/public ./public
@@ -36,7 +40,8 @@ COPY --from=builder /app/data /app/seed/data
 COPY deploy/sync-education-base-visuals.mjs /app/deploy/sync-education-base-visuals.mjs
 COPY deploy/docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
 RUN chmod +x /usr/local/bin/docker-entrypoint.sh \
-  && mkdir -p /app/content /app/data
+  && mkdir -p /app/content /app/data /app/.next/cache \
+  && chmod 1777 /app/.next/cache
 
 EXPOSE 3000
 ENTRYPOINT ["docker-entrypoint.sh"]
