@@ -16,4 +16,4 @@ miniprogram/config/*
 !miniprogram/config/education-locations.js
 !miniprogram/config/education-guide-services.js
 # Ignore a stale, untracked production route that may remain on deployment hosts.
-app/admin/production/[[]slug[]]/
+app/admin/production/\[slug\]/
