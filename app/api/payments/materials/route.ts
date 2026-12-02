@@ -8,6 +8,7 @@ import { getContentUnitDownloadFilePath } from "@/lib/content-units";
 import { getMaterialEntitlement } from "@/lib/material-access";
 import { isMaterialPurchaseOrder, materialPurchaseAccess, setMaterialPurchaseStatus } from "@/lib/material-purchase";
 import { closeWechatOrder, createJsapiOrder, createNativeOrder, queryNativeOrder, signJsapiPayParams, wechatJsapiConfigured, wechatPayConfigured } from "@/lib/wechat-pay";
+import { availableBundleSlugs, getMaterialBundle } from "@/lib/material-bundles";
 
 export const dynamic = "force-dynamic";
 
@@ -21,13 +22,19 @@ export async function GET(request: Request) {
   const order = searchParams.get("order");
   if (!validSlug(slug)) return NextResponse.json({ error: "缺少资料编号。" }, { status: 400 });
   let status: string | null = null;
+  const bundle = getMaterialBundle(slug);
   try {
     if (order) {
       if (!isMaterialPurchaseOrder(order)) return NextResponse.json({ error: "订单无效。" }, { status: 400 });
-      const { data, error } = await getSupabaseAdmin().from("material_purchase_orders")
-        .select("status,amount_total").eq("out_trade_no", order).eq("user_id", session.user.id).eq("first_slug", slug).maybeSingle();
+      const orders = getSupabaseAdmin().from("material_purchase_orders");
+      const query = process.env.MATERIAL_BUNDLE_SALES === "1"
+        ? orders.select("status,amount_total,first_slug,bundle_slugs")
+        : orders.select("status,amount_total,first_slug");
+      const { data, error } = await query.eq("out_trade_no", order).eq("user_id", session.user.id).maybeSingle();
       if (error) throw error;
-      if (!data) return NextResponse.json({ error: "找不到该订单。" }, { status: 404 });
+      if (!data || (data.first_slug !== slug && !("bundle_slugs" in data && Array.isArray(data.bundle_slugs) && data.bundle_slugs.includes(slug)))) {
+        return NextResponse.json({ error: "找不到该订单。" }, { status: 404 });
+      }
       status = data.status;
       if (status === "pending") {
         const wx = await queryNativeOrder(order);
@@ -42,9 +49,15 @@ export async function GET(request: Request) {
       }
     }
     const [member, access] = await Promise.all([getMaterialEntitlement(session.user.id), materialPurchaseAccess(session.user.id, slug)]);
-    const { data: pending, error: pendingError } = await getSupabaseAdmin().from("material_purchase_orders")
-      .select("out_trade_no,pay_data").eq("user_id", session.user.id).eq("first_slug", slug).eq("status", "pending").maybeSingle();
-    if (pendingError) throw pendingError;
+    const pendingQuery = () => getSupabaseAdmin().from("material_purchase_orders")
+      .select("out_trade_no,pay_data").eq("user_id", session.user.id).eq("status", "pending");
+    const bundlePending = bundle?.live
+      ? await pendingQuery().eq("bundle_key", bundle.key).contains("bundle_slugs", [slug]).maybeSingle()
+      : null;
+    if (bundlePending?.error) throw bundlePending.error;
+    const existing = bundlePending?.data ? bundlePending : await pendingQuery().eq("first_slug", slug).maybeSingle();
+    if (existing.error) throw existing.error;
+    const pending = existing.data;
     const openid = cookies().get("wx_openid")?.value;
     const resume = pending?.pay_data?.prepayId && openid && pending.pay_data.openid === openid
       ? signJsapiPayParams(pending.pay_data.prepayId) : null;
@@ -65,7 +78,11 @@ export async function POST(request: Request) {
   if (!request.headers.get("content-type")?.startsWith("application/json")) return NextResponse.json({ error: "请求格式无效。" }, { status: 415 });
   const body = await request.json().catch(() => null);
   const slug = body?.slug;
-  if (!validSlug(slug) || (body?.plan !== "single" && body?.plan !== "pair")) return NextResponse.json({ error: "购买方案无效。" }, { status: 400 });
+  const plan = body?.plan;
+  if (!validSlug(slug) || (plan !== "single" && plan !== "pair" && plan !== "bundle")) return NextResponse.json({ error: "购买方案无效。" }, { status: 400 });
+  const product = getMaterialBundle(slug);
+  const bundle = product?.live ? product : undefined;
+  if (Boolean(bundle) !== (plan === "bundle")) return NextResponse.json({ error: "购买方案已更新，请刷新页面。" }, { status: 409 });
   const jsapi = body.jsapi === true;
   if (!wechatPayConfigured() || (jsapi && !wechatJsapiConfigured())) return NextResponse.json({ error: "支付暂不可用。" }, { status: 503 });
   const openid = jsapi ? cookies().get("wx_openid")?.value : "";
@@ -76,18 +93,23 @@ export async function POST(request: Request) {
   try {
     if (!(await getContentUnitDownloadFilePath(slug))) return NextResponse.json({ error: "资料已下架或没有下载文件。" }, { status: 404 });
     const [member, access] = await Promise.all([getMaterialEntitlement(session.user.id), materialPurchaseAccess(session.user.id, slug)]);
-    if (member.canDownload || access.owned || access.remaining > 0) return NextResponse.json({ error: "已有下载权益，请刷新后直接下载。" }, { status: 409 });
-    const amountTotal = body.plan === "pair" ? 490 : 390;
+    if (member.canDownload || access.owned || (!bundle && access.remaining > 0)) return NextResponse.json({ error: "已有下载权益，请刷新后直接下载。" }, { status: 409 });
+    const bundleSlugs = bundle ? await availableBundleSlugs(bundle) : [];
+    if (bundle && (!bundleSlugs.includes(slug) || bundleSlugs.length < 2)) {
+      return NextResponse.json({ error: "资料包暂不可购买。" }, { status: 409 });
+    }
+    const amountTotal = bundle?.amountTotal ?? (plan === "pair" ? 490 : 390);
     outTradeNo = "XM" + Date.now() + crypto.randomBytes(6).toString("hex").toUpperCase();
     const { error } = await admin.from("material_purchase_orders").insert({
-      out_trade_no: outTradeNo, user_id: session.user.id, first_slug: slug, amount_total: amountTotal
+      out_trade_no: outTradeNo, user_id: session.user.id, first_slug: slug, amount_total: amountTotal,
+      ...(bundle && { bundle_key: bundle.key, bundle_slugs: bundleSlugs })
     });
     if (error?.code === "23505") {
       outTradeNo = "";
       return NextResponse.json({ error: "已有待支付订单，请刷新页面继续。" }, { status: 409 });
     }
     if (error) throw error;
-    const order = { outTradeNo, amountTotal, description: body.plan === "pair" ? "小宣资料库双份优惠" : "小宣资料库单份下载" };
+    const order = { outTradeNo, amountTotal, description: bundle?.name ?? (plan === "pair" ? "小宣资料库双份优惠" : "小宣资料库单份下载") };
     const payData = openid ? { openid, prepayId: await createJsapiOrder({ ...order, openid }) } : { codeUrl: await createNativeOrder(order) };
     const { error: storeError } = await admin.from("material_purchase_orders").update({ pay_data: payData }).eq("out_trade_no", outTradeNo);
     if (storeError) throw storeError;

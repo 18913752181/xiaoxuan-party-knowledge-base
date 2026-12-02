@@ -6,7 +6,7 @@ import type { OrderStats, OrderStatsGroup } from "@/lib/admin-order-stats";
 
 type Order = {
   id: string;
-  kind: "membership" | "single" | "pair";
+  kind: "membership" | "single" | "pair" | "bundle";
   out_trade_no: string;
   email?: string;
   user_id?: string;
@@ -26,7 +26,7 @@ const statusText: Record<string, string> = {
   pending: "待支付", paid: "已支付", closed: "已关闭", failed: "下单失败", refunded: "已退款"
 };
 
-const orderType = { membership: "会员", single: "单份资料", pair: "双份资料" };
+const orderType = { membership: "会员", single: "单份资料", pair: "双份资料", bundle: "资料包" };
 const money = (cents: number) => "¥" + (cents / 100).toLocaleString("zh-CN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 function OrderSummary({ stats }: { stats: OrderStats }) {
@@ -34,7 +34,8 @@ function OrderSummary({ stats }: { stats: OrderStats }) {
     { label: "年费会员", data: stats.annual, membership: true },
     { label: "月费会员", data: stats.monthly, membership: true },
     { label: "单份资料", data: stats.single },
-    { label: "多份资料", data: stats.pair }
+    { label: "多份资料", data: stats.pair },
+    { label: "资料包", data: stats.bundle }
   ];
   if (stats.quarterly.orders) groups.push({ label: "季费会员", data: stats.quarterly, membership: true });
   if (stats.otherMembership.orders) groups.push({ label: "其他会员", data: stats.otherMembership, membership: true });

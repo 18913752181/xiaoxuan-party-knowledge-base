@@ -4,6 +4,7 @@ import { getMembership } from "@/lib/membership";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import { listContentUnits } from "@/lib/content-units";
 import { getInternalOrderUserIds, getOrderStats, isInternalOrderEmail } from "@/lib/admin-order-stats";
+import { materialBundleName } from "@/lib/material-bundles";
 
 export const dynamic = "force-dynamic";
 const orderLimit = 500;
@@ -55,11 +56,11 @@ export async function GET() {
     ...materialRows.map((order) => ({
       id: order.out_trade_no,
       out_trade_no: order.out_trade_no,
-      kind: order.amount_total === 490 ? "pair" : "single",
+      kind: order.amount_total === 390 ? "single" : order.amount_total === 490 ? "pair" : "bundle",
       email: emails.get(order.user_id) || null,
       user_id: order.user_id,
       internal: internalUserIds.has(order.user_id),
-      first_material: titles.get(order.first_slug) || order.first_slug,
+      first_material: materialBundleName(order.amount_total) || titles.get(order.first_slug) || order.first_slug,
       second_material: order.second_slug ? titles.get(order.second_slug) || order.second_slug : null,
       amount_total: order.amount_total,
       status: order.status,

@@ -42,6 +42,7 @@ export type OrderStats = {
   otherMembership: OrderStatsGroup;
   single: OrderStatsGroup;
   pair: OrderStatsGroup;
+  bundle: OrderStatsGroup;
 };
 
 async function paidOrders(admin: SupabaseClient, table: string, columns: string) {
@@ -70,7 +71,7 @@ export function summarizePaidOrders(membership: PaidOrder[], materials: PaidOrde
   const stats: OrderStats = {
     revenue: 0, orders: 0,
     annual: group(), monthly: group(), quarterly: group(), otherMembership: group(),
-    single: group(), pair: group()
+    single: group(), pair: group(), bundle: group()
   };
   const members = {
     annual: new Set<string>(), monthly: new Set<string>(),
@@ -92,7 +93,7 @@ export function summarizePaidOrders(membership: PaidOrder[], materials: PaidOrde
   }
   for (const order of materials) {
     if (excluded.has(order.user_id)) continue;
-    add(order.amount_total === 490 ? stats.pair : stats.single, order);
+    add(order.amount_total === 390 ? stats.single : order.amount_total === 490 ? stats.pair : stats.bundle, order);
   }
   return stats;
 }

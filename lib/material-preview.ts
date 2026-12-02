@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
-import { copyFile, mkdir, mkdtemp, readFile, rename, rm, stat } from "node:fs/promises";
+import { access, copyFile, mkdir, mkdtemp, readFile, rename, rm, stat } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
@@ -13,6 +13,23 @@ let queue: Promise<unknown> = Promise.resolve();
 
 export function supportsMaterialPreview(filePath: string) {
   return [".doc", ".docx", ".pdf", ".ppt", ".pptx", ".xls", ".xlsx"].includes(path.extname(filePath).toLowerCase());
+}
+
+async function officeConverter() {
+  if (process.env.LIBREOFFICE_PATH) return process.env.LIBREOFFICE_PATH;
+  if (process.platform !== "win32") return "libreoffice";
+
+  for (const directory of [process.env.ProgramW6432, process.env.ProgramFiles, process.env["ProgramFiles(x86)"]]) {
+    if (!directory) continue;
+    const executable = path.join(directory, "LibreOffice", "program", "soffice.com");
+    try {
+      await access(executable);
+      return executable;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    }
+  }
+  return "soffice.com";
 }
 
 export async function materialPreview(filePath: string) {
@@ -41,7 +58,7 @@ async function renderPreview(filePath: string, cached: string) {
     if (path.extname(filePath).toLowerCase() !== ".pdf") {
       const input = path.join(temporary, "document" + path.extname(filePath).toLowerCase());
       await copyFile(filePath, input);
-      await run("libreoffice", [
+      await run(await officeConverter(), [
         "-env:UserInstallation=" + pathToFileURL(path.join(temporary, "profile")).href,
         "--headless", "--convert-to", "pdf", "--outdir", temporary, input
       ], options);

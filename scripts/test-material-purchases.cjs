@@ -19,6 +19,7 @@ async function main() {
     await q("insert into auth.users values($1),($2)",user,other);
     await db.exec(fs.readFileSync(path.join(__dirname,"../supabase/050_material_purchases.sql"),"utf8"));
     await q("insert into material_purchase_orders(out_trade_no,user_id,first_slug,amount_total) values($1,$2,'one',390),($3,$2,'pair',490)",one,user,pair);
+    await db.exec(fs.readFileSync(path.join(__dirname,"../supabase/052_material_bundle_purchases.sql"),"utf8"));
     assert.deepEqual(await access("one"), { owned:false,remaining:0 });
     assert.equal(await state(one,490,"tx-1"),false);
     assert.equal(await state(one,390,"tx-1"),true);
@@ -37,6 +38,18 @@ async function main() {
     assert.equal(await state(pair,490,null,true),true);
     assert.equal(await state(pair,490,"tx-2"),true);
     assert.deepEqual(await access(chosen), { owned:false,remaining:0 });
+    assert.equal((await access("one")).owned,true);
+    const bundle = "XM12345678901234567892";
+    await q("insert into material_purchase_orders(out_trade_no,user_id,first_slug,amount_total,bundle_key,bundle_slugs) values($1,$2,'first',2990,'election',array['first','another'])",bundle,user);
+    await assert.rejects(q("insert into material_purchase_orders(out_trade_no,user_id,first_slug,amount_total,bundle_key,bundle_slugs) values('XM12345678901234567893',$1,'another',2990,'election',array['first','another'])",user), { code: "23505" });
+    assert.deepEqual(await access("another"), { owned:false,remaining:0 });
+    assert.equal(await state(bundle,390,"tx-bundle"),false);
+    assert.equal(await state(bundle,2990,"tx-bundle"),true);
+    assert.deepEqual(await access("another"), { owned:true,remaining:0 });
+    assert.equal((await access("another",other)).owned,false);
+    assert.equal((await access("outside")).owned,false);
+    assert.equal(await state(bundle,2990,null,true),true);
+    assert.equal((await access("another")).owned,false);
     assert.equal((await access("one")).owned,true);
     assert.equal((await q("select has_function_privilege('authenticated','redeem_material_purchase(uuid,text)','execute') as v"))[0].v,false);
     console.log("PASS: payment amount, idempotency, owner isolation, one-time redemption, repeat download, and full refund");

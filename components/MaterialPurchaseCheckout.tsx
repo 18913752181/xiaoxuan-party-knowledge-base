@@ -9,6 +9,7 @@ import MaterialPurchasePreview from "@/components/MaterialPurchasePreview";
 
 type Access = { allowed: boolean; remaining: number; status: string | null; jsapi: boolean; pendingOrder: string | null; codeUrl: string | null; resume: Record<string, string> | null };
 type Plan = "single" | "pair";
+type BundlePreview = { name: string; price: string; count: number; live: boolean };
 const qrUrl = (codeUrl: string) => "/api/payments/wechat/qrcode?url=" + encodeURIComponent(codeUrl);
 
 async function invokeWechat(params: Record<string, string>) {
@@ -18,11 +19,16 @@ async function invokeWechat(params: Record<string, string>) {
   if (result.err_msg !== "get_brand_wcpay_request:ok") throw Error("未完成支付，可继续支付或取消订单。");
 }
 
-export default function MaterialPurchaseCheckout({ material, hasPreview = false }: { material: Material; hasPreview?: boolean }) {
+export default function MaterialPurchaseCheckout({ material, hasPreview = false, bundlePreview }: {
+  material: Material;
+  hasPreview?: boolean;
+  bundlePreview?: BundlePreview;
+}) {
   const slug = material.slug || material.id;
   const page = "/membership/materials?slug=" + encodeURIComponent(slug);
   const endpoint = "/api/payments/materials?slug=" + encodeURIComponent(slug);
   const [plan, setPlan] = useState<Plan>("pair");
+  const bundleLive = bundlePreview?.live === true;
   const login = "/login?redirect=" + encodeURIComponent(page + "&plan=" + plan);
   const [access, setAccess] = useState<Access | null>(null);
   const [guest, setGuest] = useState(false);
@@ -39,6 +45,7 @@ export default function MaterialPurchaseCheckout({ material, hasPreview = false 
   const inFlight = useRef(false);
 
   useEffect(() => {
+    if (bundlePreview && !bundleLive) return;
     const ctrl = new AbortController();
     const wechat = /MicroMessenger/i.test(navigator.userAgent);
     setInWechat(wechat);
@@ -62,7 +69,7 @@ export default function MaterialPurchaseCheckout({ material, hasPreview = false 
       })
       .catch((error) => { if (!ctrl.signal.aborted) setMessage(error.message || "暂时无法读取购买状态。"); });
     return () => ctrl.abort();
-  }, [endpoint]);
+  }, [endpoint, bundlePreview]);
 
   useEffect(() => {
     if (!order || access?.allowed) return;
@@ -103,7 +110,8 @@ export default function MaterialPurchaseCheckout({ material, hasPreview = false 
     try {
       const jsapi = access.jsapi && /MicroMessenger/i.test(navigator.userAgent);
       const r = await fetch("/api/payments/materials", {
-        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ slug, plan, jsapi })
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ slug, plan: bundleLive ? "bundle" : plan, jsapi })
       });
       const data = await r.json();
       if (data.needOAuth) {
@@ -202,9 +210,8 @@ export default function MaterialPurchaseCheckout({ material, hasPreview = false 
     }
   }
 
-  const button = "mt-4 min-h-11 w-full rounded-xl bg-brand-ink px-4 py-2 text-sm font-semibold text-white disabled:opacity-50";
-  const price = plan === "pair" ? "4.90" : "3.90";
-  const purchasing = guest || (access && !access.allowed && !access.remaining && !order);
+  const button = "mt-4 min-h-11 w-full rounded-xl border border-[#e0cfaa] bg-[#f4ead6] px-4 py-2 text-sm font-semibold text-[#5d4729] hover:bg-[#eee0c4] disabled:opacity-50";
+  const purchasing = guest || (access && !access.allowed && (bundleLive || !access.remaining) && !order);
   const description = material.description?.trim();
 
   return (
@@ -222,7 +229,22 @@ export default function MaterialPurchaseCheckout({ material, hasPreview = false 
           </div>
         </div>
         {hasPreview ? <MaterialPurchasePreview key={slug} slug={slug} /> : null}
-        {purchasing ? <>
+        {bundlePreview ? <>
+          <div className="mt-7 rounded-xl border border-[#796031] bg-[#fffdf7] px-4 py-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-base font-semibold">{bundlePreview.name}</h2>
+              <strong>¥{bundlePreview.price}／套</strong>
+            </div>
+            <p className="mt-1 text-sm text-neutral-600">含当前资料，共 {bundlePreview.count} 份资料</p>
+          </div>
+          {bundleLive ? (
+            purchasing && (guest
+              ? <Link href={login} className={button + " block text-center"}>登录并获取资料包</Link>
+              : <button type="button" className={button} disabled={busy} onClick={() => void purchase()}>{busy ? "正在发起支付…" : "获取资料包"}</button>)
+          ) : (
+            <button type="button" className={button} onClick={() => setMessage("购买流程预览，暂未接入资料包支付。")}>获取资料包</button>
+          )}
+        </> : purchasing ? <>
           <fieldset className="mt-7 grid gap-3">
             <legend className="mb-3 text-base font-semibold">选择获取方式</legend>
             {([
@@ -236,7 +258,7 @@ export default function MaterialPurchaseCheckout({ material, hasPreview = false 
               </label>
             ))}
           </fieldset>
-          {guest ? <Link href={login} className={button + " block text-center"}>登录并获取文档 · ¥{price}</Link> : <button type="button" className={button} disabled={busy} onClick={() => void purchase()}>{busy ? "正在发起支付…" : "获取文档 · ¥" + price}</button>}
+          {guest ? <Link href={login} className={button + " block text-center"}>登录并获取文档</Link> : <button type="button" className={button} disabled={busy} onClick={() => void purchase()}>{busy ? "正在发起支付…" : "获取文档"}</button>}
         </> : null}
         {!guest && access?.allowed ? <>
           {androidWechat ? (
@@ -270,11 +292,17 @@ export default function MaterialPurchaseCheckout({ material, hasPreview = false 
           {access?.resume ? <button type="button" disabled={busy} className="min-h-11 px-3 text-sm underline" onClick={() => void manageOrder(false)}>继续微信支付</button> : null}
           <button type="button" disabled={busy} className="min-h-11 px-3 text-sm underline" onClick={() => void manageOrder(true)}>取消订单</button>
         </div> : null}
-        {!guest && !access && !message ? <p className="mt-4 text-sm text-neutral-600">正在核验下载权益…</p> : null}
+        {!bundlePreview && !guest && !access && !message ? <p className="mt-4 text-sm text-neutral-600">正在核验下载权益…</p> : null}
         {message ? <p className="mt-3 text-sm text-neutral-700" role="status">{message}</p> : null}
-        <Link href="/membership/payment" className="mt-6 flex items-center justify-between gap-3 border-t border-brand-line pt-5 text-sm">
-          <span><strong className="block">年度会员</strong>有效期内全站资料直接下载</span><strong className="shrink-0">¥99／年</strong>
-        </Link>
+        <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-brand-line pt-5 text-sm">
+          <div>
+            <p className="font-semibold">年度会员 <span className="ml-2 whitespace-nowrap">¥99／年</span></p>
+            <p className="text-neutral-600">有效期内全站资料直接下载</p>
+          </div>
+          <Link href="/membership/payment" className="inline-flex min-h-11 shrink-0 items-center justify-center rounded-xl border border-brand-line bg-[#fffdf7] px-4 font-semibold text-brand-ink hover:bg-[#f7f0dc] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2">
+            全站资料获取
+          </Link>
+        </div>
         <dialog ref={dialog} className="m-auto w-[calc(100%-2rem)] max-w-sm rounded-xl p-5 backdrop:bg-black/50" aria-labelledby="material-redeem-title">
           <h2 id="material-redeem-title" className="font-semibold">
             {access && access.remaining > 1
