@@ -69,7 +69,7 @@ export default function MaterialPurchaseCheckout({ material, hasPreview = false,
       })
       .catch((error) => { if (!ctrl.signal.aborted) setMessage(error.message || "暂时无法读取购买状态。"); });
     return () => ctrl.abort();
-  }, [endpoint, bundlePreview]);
+  }, [endpoint, bundlePreview, bundleLive]);
 
   useEffect(() => {
     if (!order || access?.allowed) return;
