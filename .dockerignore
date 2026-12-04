@@ -19,5 +19,5 @@ miniprogram/config/*
 # left on deployment hosts, then explicitly keep the tracked page in the build.
 app/admin/production/*
 !app/admin/production/page.tsx
-app/api/admin/production/*
-!app/api/admin/production/route.ts
+!app/admin/production/edit
+app/api/admin/production/draft

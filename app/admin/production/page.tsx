@@ -117,7 +117,7 @@ export default function ProductionPage() {
                   <p className="mt-2 whitespace-pre-line text-sm leading-6">{item.summary || "原站简介未提供"}</p>
                   <p className="mt-2 text-sm text-neutral-500">{item.analysis}</p>
                   {item.duplicate_of ? <p className="mt-2 break-all text-sm text-[#8a6b50]">疑似重复或其他版本：{item.duplicate_of}</p> : null}
-                  <CandidateEditor item={item} data={data} send={send} busy={busy} uploadDone={() => setVersion((v) => v + 1)} report={setMessage} />
+                  <Link href={"/admin/production/edit/" + item.id} className={button + " mt-3 inline-flex items-center"}>编辑与审核</Link>
                 </div>
               </div>
             </article>)}
@@ -149,71 +149,6 @@ export default function ProductionPage() {
   </main>;
 }
 
-function CandidateEditor({ item, data, send, busy, uploadDone, report }: { item: Candidate; data: Data; send: Send; busy: boolean; uploadDone: () => void; report: (text: string) => void }) {
-  const [confirm, setConfirm] = useState({ content: false, rights: false, policy: false, duplicate: false });
-  const [uploading, setUploading] = useState(false);
-  const [policyBasis, setPolicyBasis] = useState(item.policy_basis);
-  const frozen = ["published", "publishing"].includes(item.status);
-  const entry = [{ id: item.id, revision: item.revision }];
-  async function upload(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault(); setUploading(true);
-    try {
-      const form = new FormData(event.currentTarget); form.set("revision", String(item.revision));
-      const response = await fetch("/api/admin/production/" + item.id + "/file", { method: "POST", body: form });
-      const next = await response.json(); if (!response.ok) throw Error(next.error);
-      uploadDone();
-    } catch (error) { report(error instanceof Error ? error.message : "上传失败"); }
-    finally { setUploading(false); }
-  }
-  return <details className="mt-3 border-t border-[#eee8df] pt-3">
-    <summary className="cursor-pointer text-sm font-medium">编辑与审核</summary>
-    <p className="mt-3 text-xs text-neutral-500">原站发布时间：{item.published_date || "未明确"} · 制度核验时间：{item.policy_checked_at || "尚未核验"} · 版本 {item.revision}</p>
-    <pre className="mt-2 whitespace-pre-wrap text-xs">评分 {JSON.stringify(item.scores)}</pre>
-    <form className="mt-4 grid gap-3 sm:grid-cols-2" onSubmit={(event) => {
-      event.preventDefault();
-      const form = new FormData(event.currentTarget);
-      void send({ action: "edit", items: entry, changes: Object.fromEntries(form) });
-    }}>
-      <label className="text-sm sm:col-span-2">标题<input name="title" defaultValue={item.title} required maxLength={180} disabled={frozen} className={field} /></label>
-      <label className="text-sm">发布机构<input name="publisher" defaultValue={item.publisher} maxLength={120} disabled={frozen} className={field} /></label>
-      <label className="text-sm">原站发布时间<input name="published_date" defaultValue={item.published_date} maxLength={50} disabled={frozen} className={field} /></label>
-      <label className="text-sm">任务分类<select name="category" defaultValue={item.category} disabled={frozen} className={field}>{data.categories.map((row) => <option key={row[0]}>{row[0]}</option>)}</select></label>
-      <label className="text-sm">入库专题<select name="topic" defaultValue={item.topic} disabled={frozen} className={field}>{data.topics.map((topic) => <option key={topic}>{topic}</option>)}</select></label>
-      <label className="text-sm">用途<select name="line" defaultValue={item.line} disabled={frozen} className={field}><option value="knowledge">制度依据（仅引用）</option><option value="material">党建实务资料</option></select></label>
-      <label className="text-sm">使用权限<select name="rights" defaultValue={item.rights} disabled={frozen} className={field}><option value="unknown">待确认</option><option value="index_only">仅索引和链接</option><option value="original">宣知原创</option><option value="commercial_licensed">有商业授权</option></select></label>
-      <label className="text-sm sm:col-span-2">审核后的简介<textarea name="summary" defaultValue={item.summary} disabled={frozen} maxLength={600} rows={3} className={field} /></label>
-      <label className="text-sm sm:col-span-2">授权证明或原创制作记录<textarea name="rights_evidence" defaultValue={item.rights_evidence} disabled={frozen} rows={2} className={field} /></label>
-      <label className="text-sm">制度状态<select name="policy_status" defaultValue={item.policy_status} disabled={frozen} className={field}><option value="unverified">待人工核实</option><option value="verified">已核验现行依据</option><option value="outdated">疑似失效/已修订</option></select></label>
-      {item.line === "material" ? <label className="text-sm sm:col-span-2">插入制度原文<select className={field} value="" disabled={frozen} onChange={(event) => {
-        const reference = data.references.find((entry) => entry.id === event.target.value);
-        if (reference) setPolicyBasis((current) => {
-          const link = reference.title.replace(/[|｜；;]/g, " ") + "｜" + reference.url;
-          return current.split("\n").includes(link) ? current : [current.trim(), link].filter(Boolean).join("\n");
-        });
-      }}><option value="">选择制度名称</option>{data.references.map((reference) => <option key={reference.id} value={reference.id}>{reference.title}</option>)}</select></label> : null}
-      <label className="text-sm sm:col-span-2">制度依据及官方原文链接<textarea name="policy_basis" value={policyBasis} onChange={(event) => setPolicyBasis(event.target.value)} disabled={frozen} rows={3} className={field} /></label>
-      {!frozen ? <button className={button} disabled={busy}>保存修改并重新审核</button> : null}
-    </form>
-    {item.staged_file ? <a href={"/api/admin/production/" + item.id + "/file"} className="mt-3 inline-block text-sm underline">下载待审核附件：{item.staged_file.name}</a> : null}
-    {!frozen ? <form className="mt-4 flex flex-wrap items-center gap-3" onSubmit={upload}>
-      <label className="text-sm">上传已合法取得的文件<input type="file" name="file" required accept=".doc,.docx,.xls,.xlsx,.pdf,.ppt,.pptx" className="mt-2 block max-w-full text-sm" /></label>
-      <button className={button} disabled={uploading || busy}>{uploading ? "上传中…" : "保存私有附件"}</button>
-    </form> : null}
-    {!frozen ? <div className="mt-4 grid gap-2 text-sm">
-      {(["content", "rights", "policy", "duplicate"] as const).map((key) => <label key={key}><input type="checkbox" checked={confirm[key]} onChange={(e) => setConfirm((c) => ({ ...c, [key]: e.target.checked }))} /> {({ content: "已逐项核对内容质量与来源", rights: "已核对发布范围及授权证据", policy: "已核验关键内容和现行制度依据", duplicate: "已确认重复提示及不同版本关系" })[key]}</label>)}
-    </div> : null}
-    <div className="mt-4 flex flex-wrap gap-2">
-      {!frozen && item.line === "material" ? <button className={button} disabled={busy || !confirm.content || !confirm.rights} onClick={() => void send({ action: "approve", items: entry, confirm })}>审核通过</button> : null}
-      {["pending", "returned"].includes(item.status) ? <button className={button} disabled={busy} onClick={() => void send({ action: "reanalyze", items: entry })}>重新初筛</button> : null}
-      {item.line === "material" && ["approved", "publishing"].includes(item.status) ? <button className={button} disabled={busy} onClick={() => void send({ action: "publish", items: entry })}>{item.status === "publishing" ? "重试中断发布" : "发布入库"}</button> : null}
-      {item.status === "published" ? <>
-        <Link href={"/materials/" + item.material_slug} className={button}>查看发布页</Link>
-        <button className={button} disabled={busy} onClick={() => void send({ action: "withdraw", items: entry })}>撤回并暂停下载</button>
-      </> : null}
-      {!frozen ? (["return", "defer", "reject"] as const).map((action) => <button key={action} className={button} disabled={busy} onClick={() => void send({ action, items: entry })}>{{ return: "退回", defer: "暂缓", reject: "不采用" }[action]}</button>) : null}
-    </div>
-  </details>;
-}
 function SettingsForm({ settings, send, busy }: { settings: Settings; send: Send; busy: boolean }) {
   return <form className="mt-4 grid gap-3 sm:grid-cols-3" onSubmit={(event) => {
     event.preventDefault(); const form = new FormData(event.currentTarget);

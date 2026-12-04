@@ -14,6 +14,19 @@ export async function GET(request: Request) {
   if (!check.ok) return check.response;
   try {
     const db = productionDb(), params = new URL(request.url).searchParams;
+    const id = params.get("id");
+    if (id !== null) {
+      if (!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id)) {
+        return NextResponse.json({ error: "资料编号无效" }, { status: 400 });
+      }
+      const [items, topics, references] = await Promise.all([
+        db.rows<Candidate>("production_candidates", { id: "eq." + id, limit: "1" }),
+        listTopics(),
+        db.rows("production_candidates", { line: "eq.knowledge", policy_status: "neq.outdated", select: "id,title,url", order: "title.asc", limit: "100" })
+      ]);
+      if (!items[0]) return NextResponse.json({ error: "未找到待审资料" }, { status: 404 });
+      return withAuthCookies(check.session, NextResponse.json({ item: items[0], topics, references, categories }, { headers: { "Cache-Control": "private, no-store" } }));
+    }
     const filters: Record<string, string> = { order: "score.desc,discovered_at.desc", limit: "50", offset: String(Math.max(0, Number(params.get("page")) || 0) * 50) };
     if (statuses.includes(params.get("status") || "")) filters.status = "eq." + params.get("status");
     if (params.get("source")) filters.source_id = "eq." + params.get("source")!.slice(0, 40);

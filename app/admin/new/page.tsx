@@ -1,7 +1,8 @@
 ﻿"use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState, type InputHTMLAttributes, type ReactNode } from "react";
+import { Section } from "@/components/admin/MaterialEditSection";
+import { useEffect, useMemo, useState, type InputHTMLAttributes } from "react";
 import type { Material } from "@/lib/types";
 import { WorkClassificationFields } from "@/components/WorkClassificationFields";
 
@@ -434,10 +435,6 @@ function RelationPicker({ label, value, materials, onChange }: {
       </ul> : <p className="mt-3 text-xs text-[#969b97]">暂未关联文章</p>}
     </div>
   );
-}
-
-function Section({ title, children }: { title: string; children: ReactNode }) {
-  return <section className="mt-6 rounded-2xl border border-[#e4ded2] bg-white p-6 shadow-sm"><h2 className="mb-4 text-xl font-semibold">{title}</h2>{children}</section>;
 }
 
 function Input({ label, value, onChange, placeholder = "", readOnly = false }: { label: string; value: string; onChange: (value: string) => void; placeholder?: string; readOnly?: boolean }) {
