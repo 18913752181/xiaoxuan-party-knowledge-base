@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Section } from "@/components/admin/MaterialEditSection";
 import { useEffect, useMemo, useState, type InputHTMLAttributes } from "react";
 import type { Material } from "@/lib/types";
+import type { Candidate } from "@/lib/production/types";
 import { WorkClassificationFields } from "@/components/WorkClassificationFields";
 
 const statusOptions = [
@@ -13,6 +14,7 @@ const statusOptions = [
 ];
 
 const knowledgeFields = [
+  { key: "scenarios", label: "适用场景" },
   { key: "note", label: "小宣提醒" },
   { key: "policyBasis", label: "制度依据" },
   { key: "notices", label: "填写说明与注意事项" },
@@ -21,7 +23,8 @@ const knowledgeFields = [
 
 const networkFields = [
   { key: "previous", label: "上一步工作" },
-  { key: "next", label: "下一步工作" }
+  { key: "next", label: "下一步工作" },
+  { key: "related", label: "相关资料" }
 ];
 
 const emptyForm = {
@@ -29,6 +32,9 @@ const emptyForm = {
   topic: "",
   stage: "",
   summary: "",
+  tags: "",
+  scenarios: "",
+  related: "",
   status: "published",
   policyBasis: "",
   notices: "",
@@ -111,7 +117,12 @@ function formatSize(bytes: number) {
   return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 }
 
-export default function AdminNewPage() {
+export default function AdminNewPage({ searchParams }: { searchParams: { draft?: string } }) {
+  const draftId = typeof searchParams.draft === "string" ? searchParams.draft : "";
+  return <NewMaterialForm key={draftId} draftId={draftId} />;
+}
+
+function NewMaterialForm({ draftId }: { draftId: string }) {
   const [topics, setTopics] = useState<string[]>([]);
   const [allMaterials, setAllMaterials] = useState<Material[]>([]);
   const [form, setForm] = useState<Record<string, string>>(emptyForm);
@@ -122,6 +133,40 @@ export default function AdminNewPage() {
   const [status, setStatus] = useState("");
   const [uploadProgress, setUploadProgress] = useState<string[]>([]);
   const [isDragging, setIsDragging] = useState(false);
+  const [draft, setDraft] = useState<Candidate | null>(null);
+  const [submitted, setSubmitted] = useState(false);
+
+  useEffect(() => {
+    if (!draftId) return;
+    const controller = new AbortController();
+    setStatus("正在读取待上传资料…");
+    void fetch("/api/admin/production?id=" + encodeURIComponent(draftId), { cache: "no-store", signal: controller.signal })
+      .then(async (response) => {
+        const result = await response.json();
+        if (!response.ok) throw Error(result.error || "读取失败");
+        const item: Candidate = result.item;
+        if (item.source_id !== "xiaoxuan-manual-files" || !item.staged_file || !["pending", "publishing"].includes(item.status)) {
+          throw Error("该资料不在待上传列表中。");
+        }
+        if (controller.signal.aborted) return;
+        const prepared = item.staged_file.form || {};
+        const sections = new Map(Array.from(item.analysis.matchAll(/(适用场景|填写说明|小宣提醒|常见问题|配套资料)：([\s\S]*?)(?=(?:适用场景|填写说明|小宣提醒|常见问题|配套资料)：|$)/g),
+          ([, label, value]) => [label, value.trim()]));
+        setDraft(item);
+        setForm({
+          ...emptyForm, stage: item.tags.includes("补选启动") ? "补选启动" : "",
+          scenarios: sections.get("适用场景") || "", notices: sections.get("填写说明") || "", note: sections.get("小宣提醒") || "", faq: sections.get("常见问题") || "",
+          ...Object.fromEntries(Object.entries(prepared).filter(([key, value]) => key in emptyForm && typeof value === "string")),
+          title: item.title, topic: item.topic, summary: item.summary, tags: item.tags.join("、"),
+          policyBasis: item.policy_basis.replace(/》第十八条：https?:/g, "》｜https:"),
+          status: "published"
+        });
+        setIsVip(prepared.isVip === true);
+        setStatus("");
+      })
+      .catch((error) => { if (!controller.signal.aborted) setStatus(error.message); });
+    return () => controller.abort();
+  }, [draftId]);
 
   useEffect(() => {
     let active = true;
@@ -184,7 +229,7 @@ export default function AdminNewPage() {
       existingKeys.add(key);
       return true;
     });
-    const combinedFiles = [...files, ...uniqueFiles];
+    const combinedFiles = draftId ? uniqueFiles.slice(0, 1) : [...files, ...uniqueFiles];
     setFiles(combinedFiles);
     setUploadProgress([]);
     setForm((current) => ({
@@ -203,11 +248,33 @@ export default function AdminNewPage() {
     setUploadProgress([]);
     setForm((current) => ({
       ...current,
-      title: nextFiles.length === 1 ? titleFromFileName(nextFiles[0].file.name) : ""
+      title: nextFiles.length === 1 ? titleFromFileName(nextFiles[0].file.name) : draft?.title || ""
     }));
   }
 
   async function submit() {
+    if (draftId && (!draft || submitted || loading)) return;
+    if (draft) {
+      if (!form.title.trim() || !form.topic) return setStatus("请填写标题和所属专题。");
+      setLoading(true);
+      setStatus("正在上传资料…");
+      try {
+        const body = new FormData();
+        Object.entries(form).forEach(([key, value]) => body.set(key, value));
+        body.set("productionDraftId", draft.id);
+        body.set("productionRevision", String(draft.revision));
+        body.set("isVip", String(isVip));
+        if (files[0]) body.set("file", files[0].file);
+        const response = await fetch("/api/admin/generate", { method: "POST", body });
+        const result = await response.json();
+        if (!response.ok) throw Error(result.error || "上传失败");
+        setSubmitted(true);
+        setStatus("已上传，可在资料列表查看。");
+      } catch (error) {
+        setStatus(error instanceof Error ? error.message : "上传失败，请重试。");
+      } finally { setLoading(false); }
+      return;
+    }
     if (!files.length) return setStatus("请先上传资料文件。");
     if (!isBatch && !form.title.trim()) return setStatus("请填写标题。");
     if (!form.topic.trim()) return setStatus("请选择专题。");
@@ -260,17 +327,22 @@ export default function AdminNewPage() {
     <main className="min-h-screen bg-[#f7f4ed] px-6 py-10 text-[#2f3732]">
       <div className="mx-auto max-w-5xl">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <Link href="/admin" className="text-sm text-[#6f8f7e]">返回后台</Link>
+          <Link href={draftId ? "/admin/production" : "/admin"} className="text-sm text-[#6f8f7e]">{draftId ? "返回资料生产中心" : "返回后台"}</Link>
           <div className="flex gap-4">
             <Link href="/admin/topics" className="text-sm text-[#6f8f7e]">专题管理</Link>
             <Link href="/admin/materials" className="text-sm text-[#6f8f7e]">资料列表</Link>
           </div>
         </div>
-        <h1 className="mt-4 text-3xl font-semibold">资料管理中心</h1>
-        <p className="mt-3 text-sm leading-7 text-[#6d746f]">上传资料文件，补充知识说明，形成可下载、可检索、可关联的资料节点。</p>
+        <h1 className="mt-4 text-3xl font-semibold">{draftId ? "新增资料" : "资料管理中心"}</h1>
+        <p className="mt-3 text-sm leading-7 text-[#6d746f]">{draftId ? "核对附件和资料信息，确认后上传到资料库。" : "上传资料文件，补充知识说明，形成可下载、可检索、可关联的资料节点。"}</p>
 
+        {draftId && !draft ? <p role="status" className="mt-5 text-sm">{status}</p> : <>
         <Section title="一、上传资料文件">
-          <p className="text-sm text-[#717b75]">支持 Word、Excel、PDF、PPT，可拖入多份文件或整个文件夹，也可以分多次选择追加。文件夹中的子文件夹会一并读取，批量上传统一使用下方的专题、会员权限和知识说明。</p>
+          {draft?.staged_file ? <div className="mb-4 rounded-xl bg-[#f7f4ed] p-4 text-sm">
+            <p>已备好附件：{draft.staged_file.name}</p>
+            <a className="mt-2 inline-block underline" href={"/api/admin/production/" + draft.id + "/file"}>下载附件核对</a>
+          </div> : null}
+          <p className="text-sm text-[#717b75]">{draft ? "如需替换，可拖入或选择一份新文件。" : "支持 Word、Excel、PDF、PPT，可拖入多份文件或整个文件夹，也可以分多次选择追加。文件夹中的子文件夹会一并读取，批量上传统一使用下方的专题、会员权限和知识说明。"}</p>
           <div
             onDragEnter={(event) => { event.preventDefault(); setIsDragging(true); }}
             onDragOver={(event) => { event.preventDefault(); event.dataTransfer.dropEffect = "copy"; setIsDragging(true); }}
@@ -290,8 +362,8 @@ export default function AdminNewPage() {
             <p className="font-medium text-[#48524c]">{isDragging ? "松开鼠标，读取这些资料" : "拖动多份资料或整个文件夹到这里"}</p>
             <p className="mt-2 text-xs text-[#8b918d]">或</p>
             <div className="mt-3 flex flex-wrap justify-center gap-3">
-              <label htmlFor="batch-material-files" className="inline-flex cursor-pointer rounded-full bg-[#6f8f7e] px-5 py-2.5 text-sm font-medium text-white transition hover:bg-[#5d7c6c]">选择多份文件</label>
-              <label htmlFor="batch-material-folder" className="inline-flex cursor-pointer rounded-full border border-[#bfc9c2] bg-white px-5 py-2.5 text-sm font-medium text-[#53645a] transition hover:bg-[#f3f6f4]">选择文件夹</label>
+              <label htmlFor="batch-material-files" className="inline-flex cursor-pointer rounded-full bg-[#6f8f7e] px-5 py-2.5 text-sm font-medium text-white transition hover:bg-[#5d7c6c]">{draft ? "替换文件" : "选择多份文件"}</label>
+              {!draft ? <label htmlFor="batch-material-folder" className="inline-flex cursor-pointer rounded-full border border-[#bfc9c2] bg-white px-5 py-2.5 text-sm font-medium text-[#53645a] transition hover:bg-[#f3f6f4]">选择文件夹</label> : null}
             </div>
             <input
               key={fileInputKey}
@@ -334,8 +406,9 @@ export default function AdminNewPage() {
             <Input label="标题" value={form.title} onChange={(value) => setField("title", value)} placeholder={isBatch ? "批量上传时自动使用每份文件名" : "选择文件后自动显示文件名"} readOnly={isBatch} />
             <Select label="所属专题" value={form.topic} options={topics} onChange={(value) => setField("topic", value)} />
             <Input label="所属阶段" value={form.stage} onChange={(value) => setField("stage", value)} />
-            <Select label="状态" value={form.status} options={statusOptions.map((item) => item.value)} labels={Object.fromEntries(statusOptions.map((item) => [item.value, item.label]))} onChange={(value) => setField("status", value)} />
+            {!draft ? <Select label="状态" value={form.status} options={statusOptions.map((item) => item.value)} labels={Object.fromEntries(statusOptions.map((item) => [item.value, item.label]))} onChange={(value) => setField("status", value)} /> : null}
           </div>
+          <Input label="标签" value={form.tags} onChange={(value) => setField("tags", value)} />
           <Input label="一句话简介" value={form.summary} onChange={(value) => setField("summary", value)} />
           <label className="mt-4 flex w-fit items-center gap-2 text-sm text-[#59635d]">
             <input type="checkbox" checked={isVip} onChange={(event) => setIsVip(event.target.checked)} aria-describedby="member-material-note" />
@@ -382,12 +455,13 @@ export default function AdminNewPage() {
         </Section>
 
         <div className="mt-6 flex flex-wrap items-center gap-3">
-          <button type="button" onClick={submit} disabled={loading} className="rounded-full bg-[#6f8f7e] px-6 py-3 text-sm font-medium text-white disabled:opacity-60">
-            {loading ? "正在保存..." : "保存资料"}
+          <button type="button" onClick={submit} disabled={loading || submitted} className="rounded-full bg-[#6f8f7e] px-6 py-3 text-sm font-medium text-white disabled:opacity-60">
+            {loading ? "正在上传…" : submitted ? "已上传" : draft ? "上传" : "保存资料"}
           </button>
         </div>
         {status ? <p className="mt-4 text-sm text-[#6d746f]">{status}</p> : null}
         {uploadProgress.length ? <ul className="mt-3 space-y-1 text-sm text-[#6d746f]">{uploadProgress.map((item) => <li key={item}>{item}</li>)}</ul> : null}
+        </>}
       </div>
     </main>
   );

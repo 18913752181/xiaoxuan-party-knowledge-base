@@ -14,7 +14,7 @@ export type Candidate = {
   policy_basis: string; policy_checked_at: string | null;
   scores: Record<string, number>; score: number; analysis: string; analysis_method: string;
   content_hash: string; duplicate_of: string; status: string; revision: number;
-  reviewed_revision: number | null; staged_file: { name: string; path: string; sha256: string } | null;
+  reviewed_revision: number | null; staged_file: { name: string; path: string; sha256: string; form?: Record<string, string | boolean> } | null;
   material_slug: string | null; publish_token: string | null;
   discovered_at: string; updated_at: string;
 };

@@ -20,4 +20,5 @@ miniprogram/config/*
 app/admin/production/*
 !app/admin/production/page.tsx
 !app/admin/production/edit
+!app/admin/production/resources
 app/api/admin/production/draft

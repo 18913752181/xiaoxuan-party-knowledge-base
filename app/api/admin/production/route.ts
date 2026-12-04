@@ -14,6 +14,15 @@ export async function GET(request: Request) {
   if (!check.ok) return check.response;
   try {
     const db = productionDb(), params = new URL(request.url).searchParams;
+    if (params.get("view") === "uploads") {
+      const items = await db.rows<Candidate>("production_candidates", {
+        source_id: "eq.xiaoxuan-manual-files", staged_file: "not.is.null", status: "in.(pending,publishing)",
+        select: "id,title,topic,status,staged_file", order: "discovered_at.desc,id.asc"
+      });
+      return withAuthCookies(check.session, NextResponse.json({ items: items.map(({ id, title, topic, status, staged_file }) => ({
+        id, title, topic, status, fileName: staged_file?.name
+      })) }, { headers: { "Cache-Control": "private, no-store" } }));
+    }
     const id = params.get("id");
     if (id !== null) {
       if (!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id)) {
