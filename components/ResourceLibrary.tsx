@@ -94,7 +94,7 @@ export function ResourceLibrary({
   }, [materials]);
 
   const frequentTopics = useMemo(() => {
-    const eligible = Array.from(topicCounts.entries()).filter(([, count]) => count >= 2);
+    const eligible = Array.from(topicCounts.entries());
     return eligible
       .sort(([a, countA], [b, countB]) => {
         const priorityA = preferredTopics.indexOf(a);
@@ -102,7 +102,7 @@ export function ResourceLibrary({
         if (priorityA >= 0 || priorityB >= 0) return (priorityA < 0 ? 99 : priorityA) - (priorityB < 0 ? 99 : priorityB);
         return countB - countA;
       })
-      .slice(0, 6);
+      .slice(0, 11);
   }, [topicCounts]);
 
   const filteredMaterials = useMemo(() => {
@@ -305,7 +305,7 @@ export function ResourceLibrary({
   return (
     <div className="xuan-shell">
       <section className={libraryOnly ? "bg-white" : "bg-brand-paper"}>
-        <div className={`mx-auto px-5 ${libraryOnly ? "max-w-6xl py-8 lg:px-8 lg:py-10" : "max-w-5xl py-12 text-center lg:px-8 lg:py-16"}`}>
+        <div className={`mx-auto px-5 ${libraryOnly ? "max-w-6xl py-8 lg:px-8 lg:py-10" : "max-w-5xl pb-3 pt-12 text-center lg:px-8 lg:pb-4 lg:pt-16"}`}>
           {libraryOnly ? (
             <div className="max-w-2xl">
               <h1 className="text-3xl font-semibold leading-tight tracking-tight text-brand-ink md:text-4xl">全部资料</h1>
@@ -364,7 +364,7 @@ export function ResourceLibrary({
 
       {!libraryOnly && !showSearchMode ? (
         <div className="bg-white">
-          <dl className="mx-auto grid max-w-6xl grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-3 gap-y-3 px-5 py-5 text-sm sm:gap-x-4 sm:text-base lg:px-8">
+          <dl className="mx-auto grid max-w-6xl grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-3 gap-y-3 px-5 pb-5 pt-3 text-sm sm:gap-x-4 sm:text-base lg:px-8">
             <dt className="text-lg font-bold text-brand-ink sm:text-xl">本周更新</dt>
             <dd className="text-neutral-600">已更新<strong className="text-xl font-semibold leading-none text-amber-700 sm:text-2xl">{formatCount.format(weeklyUpdateCount)}</strong>份资料，每周持续更新！</dd>
             <dt className="text-lg font-bold text-brand-ink sm:text-xl">平台汇总</dt>
@@ -379,22 +379,22 @@ export function ResourceLibrary({
         {!libraryOnly && frequentTopics.length ? (
           <section>
             <SectionHeader title="高频工作" />
-            <div className="mt-4 flex flex-wrap gap-2.5">
+            <div className="mt-4 grid grid-cols-4 gap-2 sm:gap-2.5 lg:grid-cols-6">
               {frequentTopics.map(([name]) => (
                 <button
                   key={name}
                   type="button"
                   onClick={() => router.push(`/library/materials?topic=${encodeURIComponent(name)}`)}
-                  className="group inline-flex min-h-11 items-center rounded-xl border border-brand-line bg-white px-4 py-2.5 text-left transition-[border-color,background-color,transform,box-shadow] duration-150 hover:border-[#d9dde2] hover:bg-[#fff8f8] hover:shadow-[0_8px_18px_rgba(35,43,52,0.035)] active:scale-[0.98]"
+                  className="group inline-flex min-h-11 items-center justify-center rounded-xl border border-brand-line bg-white px-1.5 py-2 text-center transition-colors hover:bg-[#fff8f8] sm:px-3"
                 >
                   <span className="text-sm font-medium text-brand-ink transition-colors duration-150 group-hover:text-brand-red">{name}</span>
                 </button>
               ))}
               <Link
                 href="/library/materials"
-                className="group inline-flex min-h-11 items-center rounded-xl border border-brand-line bg-white px-4 py-2.5 text-left transition-[border-color,background-color,transform,box-shadow] duration-150 hover:border-[#d9dde2] hover:bg-[#fff8f8] hover:shadow-[0_8px_18px_rgba(35,43,52,0.035)] active:scale-[0.98]"
+                className="group inline-flex min-h-11 items-center justify-center rounded-xl border border-brand-line bg-white px-1.5 py-2 text-center transition-colors hover:bg-[#fff8f8] sm:px-3"
               >
-                <span className="text-sm font-medium text-brand-ink transition-colors duration-150 group-hover:text-brand-red">更多</span>
+                <span className="text-sm font-medium text-brand-ink transition-colors duration-150 group-hover:text-brand-red">全部专题</span>
               </Link>
             </div>
           </section>
@@ -403,26 +403,20 @@ export function ResourceLibrary({
         <section id="latest-materials" className="scroll-mt-28">
           <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
             <SectionHeader title={topic === topicAllOption ? (libraryOnly ? "资料列表" : "最新资料") : topic} subtitle={libraryOnly ? `共 ${filteredMaterials.length} 份` : undefined} />
-            <div className="flex flex-wrap gap-2">
-              {libraryOnly ? (
-                <>
+            {libraryOnly ? (
+              <div className="flex flex-wrap gap-2">
                   <label htmlFor="topic-filter" className="sr-only">按专题筛选资料</label>
                   <select id="topic-filter" value={topic} onChange={(event) => { setTopic(event.target.value); setShowMembershipNotice(false); }} className="h-11 rounded-xl border border-brand-line bg-white px-4 text-sm text-neutral-600 outline-none transition-colors focus:border-[#d9a6ac] focus:ring-2 focus:ring-[#f5d8db]">
                     <option value={topicAllOption}>{topicAllOption}</option>
                     {Array.from(topicCounts.keys()).map((name) => <option key={name} value={name}>{name}</option>)}
                   </select>
-                </>
-              ) : <Link href="/library/materials" className="group inline-flex min-h-11 items-center rounded-xl border border-brand-line bg-white px-4 py-2.5 text-left transition-[border-color,background-color,transform,box-shadow] duration-150 hover:border-[#d9dde2] hover:bg-[#fff8f8] hover:shadow-[0_8px_18px_rgba(35,43,52,0.035)] active:scale-[0.98]"><span className="text-sm font-medium text-brand-ink transition-colors duration-150 group-hover:text-brand-red">全部专题</span></Link>}
-              {libraryOnly ? (
-                <>
                   <label htmlFor="sort-filter" className="sr-only">资料排序</label>
                   <select id="sort-filter" value={sortMode} onChange={(event) => setSortMode(event.target.value as SortMode)} className="h-11 rounded-xl border border-brand-line bg-white px-4 text-sm text-neutral-600 outline-none transition-colors focus:border-[#d9a6ac] focus:ring-2 focus:ring-[#f5d8db]">
                     <option value="updated">最近更新</option>
                     <option value="popular">下载最多</option>
                   </select>
-                </>
-              ) : null}
-            </div>
+              </div>
+            ) : null}
           </div>
 
           {libraryOnly && topicCounts.size ? (
