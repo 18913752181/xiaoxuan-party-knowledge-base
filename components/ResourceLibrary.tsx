@@ -23,12 +23,14 @@ export function ResourceLibrary({
   initialMaterials,
   initialKeyword = "",
   initialTopic = "",
-  libraryOnly = false
+  libraryOnly = false,
+  weeklyUpdateCount = 0
 }: {
   initialMaterials: Material[];
   initialKeyword?: string;
   initialTopic?: string;
   libraryOnly?: boolean;
+  weeklyUpdateCount?: number;
 }) {
   const router = useRouter();
   const accessResult = useMaterialAccess(libraryOnly);
@@ -90,11 +92,6 @@ export function ResourceLibrary({
     });
     return counts;
   }, [materials]);
-
-  const totalDownloads = useMemo(
-    () => materials.reduce((sum, item) => sum + Number(item.download_count || 0), 0),
-    [materials]
-  );
 
   const frequentTopics = useMemo(() => {
     const eligible = Array.from(topicCounts.entries()).filter(([, count]) => count >= 2);
@@ -365,13 +362,16 @@ export function ResourceLibrary({
         </div>
       </section>
 
-      {!libraryOnly && !showSearchMode && materials.length > 0 ? (
+      {!libraryOnly && !showSearchMode ? (
         <div className="bg-white">
-          <div className="mx-auto flex max-w-5xl flex-wrap justify-center gap-x-7 gap-y-2 px-5 py-4 text-sm text-neutral-600 lg:px-8">
-            <span><b className="font-semibold text-brand-ink">{formatCount.format(materials.length)}</b> 份常用资料</span>
-            <span><b className="font-semibold text-brand-ink">{formatCount.format(topicCounts.size)}</b> 个工作专题</span>
-            <span><b className="font-semibold text-brand-ink">{formatCount.format(totalDownloads)}</b> 次资料下载</span>
-          </div>
+          <dl className="mx-auto grid max-w-6xl grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-3 gap-y-3 px-5 py-5 text-sm sm:gap-x-4 sm:text-base lg:px-8">
+            <dt className="text-lg font-bold text-brand-ink sm:text-xl">本周更新</dt>
+            <dd className="text-neutral-600">已更新 <strong className="text-xl font-semibold leading-none tabular-nums text-amber-700 sm:text-2xl">{formatCount.format(weeklyUpdateCount)}</strong> 份资料，每周持续更新</dd>
+            <dt className="text-lg font-bold text-brand-ink sm:text-xl">平台汇总</dt>
+            <dd className="text-neutral-600">
+              共有 <strong className="text-xl font-semibold leading-none tabular-nums text-amber-700 sm:text-2xl">{formatCount.format(materials.length)}</strong> 份优质资料，加入会员全站免费下载！
+            </dd>
+          </dl>
         </div>
       ) : null}
 
