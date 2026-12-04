@@ -366,10 +366,10 @@ export function ResourceLibrary({
         <div className="bg-white">
           <dl className="mx-auto grid max-w-6xl grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-3 gap-y-3 px-5 py-5 text-sm sm:gap-x-4 sm:text-base lg:px-8">
             <dt className="text-lg font-bold text-brand-ink sm:text-xl">本周更新</dt>
-            <dd className="text-neutral-600">已更新 <strong className="text-xl font-semibold leading-none tabular-nums text-amber-700 sm:text-2xl">{formatCount.format(weeklyUpdateCount)}</strong> 份资料，每周持续更新</dd>
+            <dd className="text-neutral-600">已更新<strong className="text-xl font-semibold leading-none text-amber-700 sm:text-2xl">{formatCount.format(weeklyUpdateCount)}</strong>份资料，每周持续更新！</dd>
             <dt className="text-lg font-bold text-brand-ink sm:text-xl">平台汇总</dt>
             <dd className="text-neutral-600">
-              共有 <strong className="text-xl font-semibold leading-none tabular-nums text-amber-700 sm:text-2xl">{formatCount.format(materials.length)}</strong> 份优质资料，加入会员全站免费下载！
+              共有<strong className="text-xl font-semibold leading-none text-amber-700 sm:text-2xl">{formatCount.format(materials.length)}</strong>份优质资料，加入会员免费下载！
             </dd>
           </dl>
         </div>
