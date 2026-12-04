@@ -1,5 +1,6 @@
 {
   "navigationBarTitleText": "喵喵工具箱",
+  "enablePullDownRefresh": true,
   "usingComponents": {
     "x-tabbar": "/components/x-tabbar/x-tabbar"
   }

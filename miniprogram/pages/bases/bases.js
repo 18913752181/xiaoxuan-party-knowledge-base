@@ -48,19 +48,30 @@ Page({
     hasMore: false
   },
 
-  onLoad() {
+  onLoad(options = {}) {
     try {
       if (!education) throw new Error("education module unavailable");
       const savedViewMode = wx.getStorageSync(VIEW_MODE_KEY);
       const cachedBases = wx.getStorageSync(REMOTE_CACHE_KEY);
       if (Array.isArray(cachedBases) && cachedBases.length) education.replaceBases(cachedBases);
+      const cities = ["全部城市", ...education.getCities()];
+      const types = ["全部", ...education.getTypes()];
+      const activeCity = cities.includes(options.city) ? options.city : "全部城市";
+      const districts = activeCity === "全部城市" ? [] : ["全部区县", ...education.getDistricts(activeCity)];
+      const activeDistrict = districts.includes(options.district) ? options.district : "全部区县";
+      const activeType = types.includes(options.type) ? options.type : "全部";
       this.setData({
-        types: ["全部", ...education.getTypes()],
-        cities: ["全部城市", ...education.getCities()],
+        types,
+        cities,
+        districts,
+        keyword: options.keyword || "",
+        activeType,
+        activeCity,
+        activeDistrict,
         mappedTotal: education.getMappedBases().length,
         allCount: education.getBases().length,
         featuredBase: getFeaturedBase(),
-        viewMode: savedViewMode === "map" ? "map" : "list"
+        viewMode: options.mode === "map" ? "map" : savedViewMode === "map" ? "map" : "list"
       }, () => {
         this.refresh({ fitMap: this.data.viewMode === "map" });
       });

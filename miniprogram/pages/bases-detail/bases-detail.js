@@ -22,6 +22,97 @@ function loadGuide(baseId) {
   }));
 }
 
+function cleanGuideText(value) {
+  return typeof value === "string" ? value.trim() : "";
+}
+
+function cleanGuideFee(value) {
+  return cleanGuideText(value)
+    .replace(/[（(][^（）()]*[）)]/g, "")
+    .replace(/^[\s，,；;]+|[\s，,；;]+$/g, "")
+    .trim();
+}
+
+function prepareMemberGuide(guide) {
+  if (!guide || typeof guide !== "object") return null;
+
+  const official = guide.officialFacts || {};
+  const tour = official.guidedTour || {};
+  const editorial = guide.editorialAdvice || {};
+  const routes = editorial.routes || {};
+  const contact = cleanGuideText(official.contact);
+  const reservationInfo = cleanGuideText(official.reservationInfo);
+  const openingInfo = cleanGuideText(official.openingInfo);
+  const fee = cleanGuideFee(tour.fee);
+  const tourNote = cleanGuideText(tour.note);
+  const hasTourAvailability = tour.available === true || tour.available === false;
+  const halfDay = Array.isArray(routes.halfDay) ? routes.halfDay.filter((step) => step && (step.title || step.time || step.note)) : [];
+  const fullDay = Array.isArray(routes.fullDay) ? routes.fullDay.filter((step) => step && (step.title || step.time || step.note)) : [];
+  const nearby = Array.isArray(routes.nearby) ? routes.nearby.filter((item) => item && item.name) : [];
+  const nearbyNote = cleanGuideText(routes.nearbyNote);
+  const routeNote = cleanGuideText(routes.note);
+  const materials = Array.isArray(editorial.materials)
+    ? editorial.materials.filter((item) => item && item.title && item.url)
+    : [];
+  const usageTips = Array.isArray(editorial.usageTips)
+    ? editorial.usageTips.map(cleanGuideText).filter(Boolean)
+    : [];
+  const officialSourceUrl = cleanGuideText(official.officialSourceUrl);
+  const tourSourceUrl = cleanGuideText(tour.sourceUrl);
+  const hasContactModule = Boolean(contact || reservationInfo || openingInfo);
+  const hasTourModule = Boolean(hasTourAvailability || fee || tourNote);
+  const hasRoutesModule = Boolean(halfDay.length || fullDay.length || nearby.length || nearbyNote || routeNote);
+  const hasMaterialsModule = Boolean(materials.length);
+  const hasUsageTipsModule = Boolean(usageTips.length);
+  const hasSourceActions = Boolean(officialSourceUrl || tourSourceUrl);
+
+  return {
+    ...guide,
+    officialFacts: {
+      ...official,
+      contact,
+      reservationInfo,
+      openingInfo,
+      officialSourceUrl,
+      guidedTour: {
+        ...tour,
+        fee,
+        feeDisplay: fee,
+        note: tourNote,
+        sourceUrl: tourSourceUrl
+      }
+    },
+    editorialAdvice: {
+      ...editorial,
+      routes: { ...routes, halfDay, fullDay, nearby, nearbyNote, note: routeNote },
+      materials,
+      usageTips
+    },
+    display: {
+      hasContactModule,
+      hasContact: Boolean(contact),
+      hasReservationInfo: Boolean(reservationInfo),
+      hasOpeningInfo: Boolean(openingInfo),
+      hasTourModule,
+      hasTourAvailability,
+      hasTourFee: Boolean(fee),
+      hasTourNote: Boolean(tourNote),
+      hasRoutesModule,
+      hasHalfDay: Boolean(halfDay.length),
+      hasFullDay: Boolean(fullDay.length),
+      hasNearby: Boolean(nearby.length),
+      hasNearbyNote: Boolean(nearbyNote),
+      hasRouteNote: Boolean(routeNote),
+      hasMaterialsModule,
+      hasUsageTipsModule,
+      hasSourceActions,
+      hasVisibleContent: Boolean(
+        hasContactModule || hasTourModule || hasRoutesModule || hasMaterialsModule || hasUsageTipsModule || hasSourceActions
+      )
+    }
+  };
+}
+
 Page({
   data: {
     base: null, favorite: false, routeFull: false, inRoute: false, routeButtonText: "加入路线",
@@ -66,7 +157,7 @@ Page({
       this.setData({
         memberBound: Boolean(payload.bound),
         memberActive: Boolean(payload.active),
-        memberGuide: payload.active && payload.guide ? payload.guide : null,
+        memberGuide: payload.active && payload.guide ? prepareMemberGuide(payload.guide) : null,
         guidePreview: Array.isArray(payload.preview) && payload.preview.length ? payload.preview : this.data.guidePreview
       });
     } catch (error) {

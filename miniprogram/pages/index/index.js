@@ -1,104 +1,177 @@
-const TASK_API = "https://xiaoxuanvip.com/api/miniprogram/tasks";
+const education = require("../../utils/education");
+const { withBaseVisual } = require("../../config/education-base-visuals");
 
-function pad(value) { return String(value).padStart(2, "0"); }
-function dateKey(date) { return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`; }
+const EDUCATION_API_URL = "https://xiaoxuanvip.com/api/education-bases";
+const REMOTE_CACHE_KEY = "xiaoxuan_education_remote_bases_v1";
+const FEATURED_BASE_ID = 30;
+const REMOTE_SYNC_INTERVAL = 30000;
 
-function pageMeta() {
-  const now = new Date();
-  const hour = now.getHours();
-  const greeting = hour < 6 ? "夜深了，先把事情放稳。" : hour < 12 ? "早上好，今天也一起理顺。" : hour < 18 ? "下午好，接着把事情做好。" : "晚上好，今天辛苦了。";
-  const weekdays = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
-  return { greeting, todayLabel: `${now.getMonth() + 1}月${now.getDate()}日 ${weekdays[now.getDay()]}` };
-}
-
-function normalizeTodayTasks(tasks) {
-  const today = dateKey(new Date());
-  return (Array.isArray(tasks) ? tasks : [])
-    .map((item, index) => {
-      const reminderAt = item.reminderAt ? new Date(item.reminderAt) : null;
-      const validDate = reminderAt && !Number.isNaN(reminderAt.getTime());
-      const status = item.status || "pending";
-      return {
-        id: item.id || `task-${index}`,
-        title: String(item.title || "未命名事项"),
-        date: validDate ? dateKey(reminderAt) : "",
-        timeText: validDate ? `${pad(reminderAt.getHours())}:${pad(reminderAt.getMinutes())}` : "待定",
-        status,
-        statusClass: status === "completed" ? "is-done" : status === "cancelled" ? "is-cancelled" : "is-pending",
-        statusText: status === "completed" ? "已完成" : status === "cancelled" ? "已取消" : "待完成"
-      };
-    })
-    .filter((item) => item.date === today)
-    .sort((a, b) => {
-      const statusOrder = { pending: 0, completed: 1, cancelled: 2 };
-      return (statusOrder[a.status] || 0) - (statusOrder[b.status] || 0) || a.timeText.localeCompare(b.timeText);
-    });
-}
-
-function fetchTasks() {
-  return new Promise((resolve, reject) => wx.login({
-    success(loginResult) {
-      if (!loginResult.code) return reject(new Error("微信登录失败"));
-      wx.request({
-        url: TASK_API,
-        method: "GET",
-        header: { "X-WX-Code": loginResult.code },
-        success(response) {
-          if ((response.statusCode >= 200 && response.statusCode < 300) || response.statusCode === 403) return resolve(response.data || {});
-          reject(new Error("请求失败"));
-        },
-        fail: reject
-      });
-    },
-    fail: reject
-  }));
+function displayBase(base) {
+  if (!base) return null;
+  const visualBase = withBaseVisual(base);
+  return {
+    ...visualBase,
+    displayIntro: visualBase.intro && visualBase.intro !== "示范点信息待补充" ? visualBase.intro : ""
+  };
 }
 
 Page({
   data: {
-    ...pageMeta(),
-    dashboardStatus: "loading",
-    todayTasks: [],
-    hiddenTaskCount: 0,
-    todayPendingCount: 0,
-    todayCompletedCount: 0
+    keyword: "",
+    cities: [],
+    districts: [],
+    types: [],
+    cityIndex: 0,
+    districtIndex: 0,
+    typeIndex: 0,
+    activeCity: "全部城市",
+    activeDistrict: "全部区县",
+    activeType: "全部",
+    featuredBase: null,
+    bases: [],
+    loadError: ""
   },
+
+  onLoad() {
+    const cachedBases = wx.getStorageSync(REMOTE_CACHE_KEY);
+    if (Array.isArray(cachedBases) && cachedBases.length) education.replaceBases(cachedBases);
+    this.initFilters();
+  },
+
   onShow() {
-    const meta = pageMeta();
-    this.setData({ ...meta, dashboardStatus: "loading" });
-    this.loadTodaySummary();
+    this.loadRemoteBases();
   },
-  async loadTodaySummary() {
-    try {
-      const payload = await fetchTasks();
-      if (!payload.bound) {
-        this.setData({ dashboardStatus: "unbound", todayTasks: [], hiddenTaskCount: 0, todayPendingCount: 0, todayCompletedCount: 0 });
-        return;
-      }
-      const allTodayTasks = normalizeTodayTasks(payload.tasks);
-      this.setData({
-        dashboardStatus: "ready",
-        todayTasks: allTodayTasks.slice(0, 3),
-        hiddenTaskCount: Math.max(0, allTodayTasks.length - 3),
-        todayPendingCount: allTodayTasks.filter((item) => item.status === "pending").length,
-        todayCompletedCount: allTodayTasks.filter((item) => item.status === "completed").length
-      });
-    } catch (error) {
-      this.setData({ dashboardStatus: "error", todayTasks: [], hiddenTaskCount: 0, todayPendingCount: 0, todayCompletedCount: 0 });
+
+  onPullDownRefresh() {
+    this.loadRemoteBases(true);
+  },
+
+  initFilters() {
+    const cities = ["全部城市", ...education.getCities()];
+    const preferredCityIndex = cities.indexOf("苏州市");
+    const cityIndex = preferredCityIndex >= 0 ? preferredCityIndex : 0;
+    const activeCity = cities[cityIndex];
+    const districts = ["全部区县", ...(activeCity === "全部城市" ? [] : education.getDistricts(activeCity))];
+    this.setData({
+      cities,
+      cityIndex,
+      activeCity,
+      districts,
+      types: ["全部", ...education.getTypes()]
+    }, () => this.refreshBases());
+  },
+
+  loadRemoteBases(fromPullDown = false) {
+    if (this._remoteRequestRunning || Date.now() - (this._lastRemoteSync || 0) < REMOTE_SYNC_INTERVAL) {
+      if (fromPullDown) wx.stopPullDownRefresh();
+      return;
     }
+    this._remoteRequestRunning = true;
+    wx.request({
+      url: `${EDUCATION_API_URL}?_=${Date.now()}`,
+      method: "GET",
+      header: { "Cache-Control": "no-cache", Pragma: "no-cache" },
+      timeout: 10000,
+      success: (response) => {
+        const bases = response && response.data && response.data.bases;
+        if (!education.replaceBases(bases)) return;
+        wx.setStorageSync(REMOTE_CACHE_KEY, bases);
+        const cities = ["全部城市", ...education.getCities()];
+        const cityIndex = cities.includes(this.data.activeCity) ? cities.indexOf(this.data.activeCity) : 0;
+        const activeCity = cities[cityIndex];
+        const districts = ["全部区县", ...(activeCity === "全部城市" ? [] : education.getDistricts(activeCity))];
+        const districtIndex = districts.includes(this.data.activeDistrict) ? districts.indexOf(this.data.activeDistrict) : 0;
+        const types = ["全部", ...education.getTypes()];
+        const typeIndex = types.includes(this.data.activeType) ? types.indexOf(this.data.activeType) : 0;
+        this.setData({ cities, cityIndex, activeCity, districts, districtIndex, types, typeIndex, loadError: "" }, () => this.refreshBases());
+      },
+      fail: () => {
+        // Keep the bundled or cached directory available when the site cannot be reached.
+      },
+      complete: () => {
+        this._remoteRequestRunning = false;
+        this._lastRemoteSync = Date.now();
+        if (fromPullDown) wx.stopPullDownRefresh();
+      }
+    });
   },
-  openDashboard() {
-    wx.navigateTo({ url: "/pages/dashboard/dashboard" });
+
+  refreshBases() {
+    const allBases = education.getBases();
+    const preferredFeatured = education.getBaseById(FEATURED_BASE_ID) || allBases.find((base) => base.featureImage) || null;
+    const filtered = education.searchBases({
+      keyword: this.data.keyword,
+      type: this.data.activeType,
+      city: this.data.activeCity,
+      district: this.data.activeDistrict
+    });
+    const featured = preferredFeatured && filtered.some((base) => String(base.id) === String(preferredFeatured.id)) ? preferredFeatured : null;
+    const previewBases = filtered
+      .filter((base) => !featured || String(base.id) !== String(featured.id))
+      .sort((left, right) => Number(Boolean(withBaseVisual(right).featureImage)) - Number(Boolean(withBaseVisual(left).featureImage)));
+    this.setData({
+      featuredBase: displayBase(featured),
+      bases: previewBases.slice(0, 4).map(displayBase)
+    });
   },
+
+  inputKeyword(event) {
+    this.setData({ keyword: event.detail.value }, () => this.refreshBases());
+  },
+
+  confirmSearch() {
+    this.openFullDirectory();
+  },
+
+  selectCity(event) {
+    const cityIndex = Number(event.detail.value) || 0;
+    const activeCity = this.data.cities[cityIndex] || "全部城市";
+    const districts = ["全部区县", ...(activeCity === "全部城市" ? [] : education.getDistricts(activeCity))];
+    this.setData({ cityIndex, activeCity, districts, districtIndex: 0, activeDistrict: "全部区县" }, () => this.refreshBases());
+  },
+
+  selectDistrict(event) {
+    const districtIndex = Number(event.detail.value) || 0;
+    this.setData({ districtIndex, activeDistrict: this.data.districts[districtIndex] || "全部区县" }, () => this.refreshBases());
+  },
+
+  selectType(event) {
+    const typeIndex = Number(event.detail.value) || 0;
+    this.setData({ typeIndex, activeType: this.data.types[typeIndex] || "全部" }, () => this.refreshBases());
+  },
+
+  openBase(event) {
+    const id = Number(event.currentTarget.dataset.id);
+    if (!Number.isInteger(id) || id <= 0) return;
+    wx.navigateTo({ url: `/pages/bases-detail/bases-detail?id=${id}` });
+  },
+
+  openFavorites() {
+    wx.navigateTo({ url: "/pages/favorites/favorites" });
+  },
+
+  openFullDirectory(event) {
+    const mode = event && event.currentTarget && event.currentTarget.dataset.mode === "map" ? "map" : "list";
+    const query = [
+      `mode=${mode}`,
+      `keyword=${encodeURIComponent(this.data.keyword)}`,
+      `city=${encodeURIComponent(this.data.activeCity)}`,
+      `district=${encodeURIComponent(this.data.activeDistrict)}`,
+      `type=${encodeURIComponent(this.data.activeType)}`
+    ].join("&");
+    wx.navigateTo({ url: `/pages/bases/bases?${query}` });
+  },
+
   startCalculation() {
     wx.navigateTo({ url: "/pages/flow/flow" });
   },
-  openBases() {
-    wx.navigateTo({ url: "/pages/bases/bases" });
+
+  openDashboard() {
+    wx.navigateTo({ url: "/pages/dashboard/dashboard" });
   },
+
   openMaterials() {
-    wx.navigateTo({
-      url: `/pages/webview/webview?title=${encodeURIComponent("资料库")}&url=${encodeURIComponent("https://xiaoxuanvip.com/library")}`
-    });
+    const url = encodeURIComponent("https://xiaoxuanvip.com/library");
+    wx.navigateTo({ url: `/pages/webview/webview?title=${encodeURIComponent("资料库")}&url=${url}` });
   }
 });

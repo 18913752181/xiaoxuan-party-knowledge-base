@@ -1,86 +1,84 @@
 <view class="home-page">
-  <view class="welcome-section">
-    <view class="welcome-copy">
-      <view class="welcome-eyebrow">DIMMO 工作搭子</view>
-      <view class="welcome-title">{{greeting}}</view>
-      <view class="welcome-subtitle">今天的提醒和常用工具，都帮你放在这里了。</view>
+  <view class="home-header">
+    <view class="header-copy">
+      <view class="home-eyebrow">宣知 · 红色教育</view>
+      <view class="home-title">教育基地</view>
+      <view class="home-subtitle">找基地、看位置、安排一场活动</view>
+    </view>
+    <view class="favorite-shortcut" bindtap="openFavorites">♡</view>
+  </view>
+
+  <view class="search-card">
+    <text class="search-icon">⌕</text>
+    <input class="search-input" value="{{keyword}}" bindinput="inputKeyword" bindconfirm="confirmSearch" confirm-type="search" placeholder="搜基地名称、城市或区县" placeholder-class="search-placeholder" />
+  </view>
+
+  <view class="filter-row">
+    <picker mode="selector" range="{{cities}}" value="{{cityIndex}}" bindchange="selectCity">
+      <view class="filter-chip is-primary">{{activeCity}}<text class="filter-chevron">⌄</text></view>
+    </picker>
+    <picker wx:if="{{districts.length > 1}}" mode="selector" range="{{districts}}" value="{{districtIndex}}" bindchange="selectDistrict">
+      <view class="filter-chip">{{activeDistrict}}<text class="filter-chevron">⌄</text></view>
+    </picker>
+    <picker mode="selector" range="{{types}}" value="{{typeIndex}}" bindchange="selectType">
+      <view class="filter-chip">{{activeType === '全部' ? '基地类型' : activeType}}<text class="filter-chevron">⌄</text></view>
+    </picker>
+  </view>
+
+  <view class="browse-row">
+    <view class="browse-hint">按地区发现身边的红色教育点</view>
+    <view class="view-switch">
+      <view class="view-option is-active">列表</view>
+      <view class="view-option" data-mode="map" bindtap="openFullDirectory">地图</view>
     </view>
   </view>
 
-  <view class="today-card" bindtap="openDashboard">
-    <view class="today-head">
-      <view>
-        <view class="today-title">今日喵喵看板</view>
-        <view class="today-date">{{todayLabel}}</view>
-      </view>
-      <view class="today-link">查看全部</view>
-    </view>
-
-    <view wx:if="{{dashboardStatus === 'loading'}}" class="summary-loading">
-      <view class="skeleton skeleton-wide"></view>
-      <view class="skeleton skeleton-short"></view>
-    </view>
-
-    <view wx:elif="{{dashboardStatus === 'unbound'}}" class="summary-empty">
-      <view class="summary-empty-title">绑定后查看今日提醒</view>
-      <view class="summary-empty-copy">你告诉 Dimmo 的事项会同步到这里。</view>
-    </view>
-
-    <view wx:elif="{{dashboardStatus === 'error'}}" class="summary-empty">
-      <view class="summary-empty-title">今日安排暂时没有同步</view>
-      <view class="summary-empty-copy">进入看板后可以重新加载。</view>
-    </view>
-
-    <view wx:elif="{{todayTasks.length}}" class="today-list">
-      <view wx:for="{{todayTasks}}" wx:key="id" class="today-task {{item.statusClass}}">
-        <view class="task-state"></view>
-        <view class="task-time">{{item.timeText}}</view>
-        <view class="task-title">{{item.title}}</view>
-        <view class="task-status">{{item.statusText}}</view>
-      </view>
-      <view wx:if="{{hiddenTaskCount}}" class="more-summary">还有 {{hiddenTaskCount}} 项，进入看板查看</view>
-    </view>
-
-    <view wx:else class="summary-empty">
-      <view class="summary-empty-title">今天暂时没有安排</view>
-      <view class="summary-empty-copy">有新事项时，我会帮你整理在这里。</view>
-    </view>
-
-    <view wx:if="{{dashboardStatus === 'ready'}}" class="today-stats">
-      <text>{{todayPendingCount}} 项待完成</text>
-      <text>{{todayCompletedCount}} 项已完成</text>
+  <view wx:if="{{featuredBase}}" class="section-heading">
+    <text class="section-title">推荐基地</text>
+    <text class="section-note">实景插画 · 点击查看详情</text>
+  </view>
+  <view wx:if="{{featuredBase}}" class="featured-card" data-id="{{featuredBase.id}}" bindtap="openBase">
+    <image class="featured-image" src="{{featuredBase.coverImageUrl || featuredBase.featureImage}}" mode="aspectFill" aria-label="{{featuredBase.imageAlt || featuredBase.name}}"></image>
+    <view class="featured-copy">
+      <view class="featured-kicker">主题插画</view>
+      <view class="featured-name">{{featuredBase.name}}</view>
+      <view class="featured-meta">{{featuredBase.city}} · {{featuredBase.district}} · {{featuredBase.type}}</view>
+      <view wx:if="{{featuredBase.displayIntro}}" class="featured-foot"><text class="featured-intro">{{featuredBase.displayIntro}}</text><text class="detail-link">查看详情</text></view>
+      <view wx:else class="featured-foot is-compact"><text class="detail-link">查看详情</text></view>
     </view>
   </view>
 
-  <view class="tools-section">
-    <view class="tools-head">
-      <view class="tools-title">常用工具</view>
-      <view class="tools-note">轻点即可打开</view>
+  <view class="list-heading">
+    <text class="section-title">{{activeCity === '全部城市' ? '教育基地' : activeCity + '周边基地'}}</text>
+    <text class="section-note">地区与类型可筛选</text>
+  </view>
+  <view wx:if="{{bases.length}}" class="base-list">
+    <view wx:for="{{bases}}" wx:key="id" class="base-card" data-id="{{item.id}}" bindtap="openBase">
+      <image wx:if="{{item.thumbnailImageUrl || item.featureImage}}" class="base-image" src="{{item.thumbnailImageUrl || item.featureImage}}" mode="aspectFill" aria-label="{{item.imageAlt || item.name}}"></image>
+      <view wx:else class="base-image-placeholder">⌖</view>
+      <view class="base-copy">
+        <view class="base-name">{{item.name}}</view>
+        <view class="base-meta">{{item.district}} · {{item.type}}</view>
+        <view wx:if="{{item.displayIntro}}" class="base-intro">{{item.displayIntro}}</view>
+      </view>
+      <text class="base-chevron">›</text>
     </view>
-    <view class="tool-grid">
-      <view class="mini-tool" bindtap="openDashboard">
-        <view class="tool-icon-wrap honey"><image class="tool-icon" src="/assets/icons/structured3d-v2/next-step-reminder.png" mode="aspectFit" /></view>
-        <view class="mini-tool-title">喵喵看板</view>
-        <view class="mini-tool-copy">管理提醒事项</view>
-      </view>
-      <view class="mini-tool" bindtap="startCalculation">
-        <view class="tool-icon-wrap caramel"><image class="tool-icon" src="/assets/icons/structured3d-v2/time-calculation.png" mode="aspectFit" /></view>
-        <view class="mini-tool-title">发展时间</view>
-        <view class="mini-tool-copy">推算后续节点</view>
-      </view>
-      <view class="mini-tool" bindtap="openBases">
-        <view class="tool-icon-wrap cream"><image class="tool-icon" src="/assets/icons/structured3d-v2/education-map.png" mode="aspectFit" /></view>
-        <view class="mini-tool-title">教育基地</view>
-        <view class="mini-tool-copy">查找教育点位</view>
-      </view>
-      <view class="mini-tool" bindtap="openMaterials">
-        <view class="tool-icon-wrap paper"><image class="tool-icon" src="/assets/icons/structured3d-v2/policy-materials.png" mode="aspectFit" /></view>
-        <view class="mini-tool-title">资料库</view>
-        <view class="mini-tool-copy">查看模板与专题</view>
-      </view>
+  </view>
+  <view wx:else class="empty-bases">
+    <view class="empty-title">暂时没有匹配的基地</view>
+    <view class="empty-copy">试试调整关键词或地区筛选</view>
+  </view>
+  <button class="all-bases-button" bindtap="openFullDirectory">浏览全部基地</button>
+
+  <view class="more-tools">
+    <view class="more-tools-heading"><text>更多工具</text><text>按需使用</text></view>
+    <view class="tool-shortcuts">
+      <view class="tool-shortcut" bindtap="startCalculation"><text class="tool-glyph">◷</text><text>发展时间</text></view>
+      <view class="tool-shortcut" bindtap="openDashboard"><text class="tool-glyph">▦</text><text>喵喵看板</text></view>
+      <view class="tool-shortcut" bindtap="openMaterials"><text class="tool-glyph">▤</text><text>资料库</text></view>
     </view>
   </view>
 
-  <view class="home-footer">结果仅供工作参考</view>
+  <view class="home-footer">信息以基地公开资料和现场通知为准</view>
 </view>
 <x-tabbar active="home"></x-tabbar>
