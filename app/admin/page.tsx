@@ -1,4 +1,9 @@
+"use client";
+
 import Link from "next/link";
+import { useEffect, useRef, useState, type PointerEvent } from "react";
+
+const orderKey = "xiaoxuan.admin.home.order";
 
 const links = [
   {
@@ -64,13 +69,110 @@ const links = [
 ];
 
 export default function AdminPage() {
+  const [items, setItems] = useState(links);
+  const [sorting, setSorting] = useState(false);
+  const [target, setTarget] = useState("");
+  const drag = useRef<{ source: string; pointer: number; x: number; y: number; frame: number } | null>(null);
+
+  useEffect(() => {
+    try {
+      const saved: unknown = JSON.parse(localStorage.getItem(orderKey) || "[]");
+      if (Array.isArray(saved)) {
+        const byHref = new Map(links.map((item) => [item.href, item]));
+        const ordered = Array.from(new Set(saved)).flatMap((href) => {
+          const item = byHref.get(href);
+          return item ? [item] : [];
+        });
+        setItems([...ordered, ...links.filter((item) => !ordered.includes(item))]);
+      }
+    } catch {}
+    return () => { if (drag.current) cancelAnimationFrame(drag.current.frame); };
+  }, []);
+
+  function move(source: string, destination: string) {
+    setItems((current) => {
+      const from = current.findIndex((item) => item.href === source);
+      const to = current.findIndex((item) => item.href === destination);
+      if (from < 0 || to < 0 || from === to) return current;
+      const next = [...current];
+      const [item] = next.splice(from, 1);
+      next.splice(to, 0, item);
+      return next;
+    });
+  }
+
+  function targetAt(x: number, y: number) {
+    return document.elementFromPoint(x, y)?.closest<HTMLElement>("[data-admin-sort-item]")?.dataset.adminSortItem || "";
+  }
+
+  function startDrag(event: PointerEvent<HTMLButtonElement>, source: string) {
+    if (event.button !== 0 || drag.current) return;
+    event.currentTarget.setPointerCapture(event.pointerId);
+    const current = { source, pointer: event.pointerId, x: event.clientX, y: event.clientY, frame: 0 };
+    drag.current = current;
+    function track() {
+      const edge = 72;
+      if (current.y < edge) window.scrollBy(0, -10);
+      if (current.y > window.innerHeight - edge) window.scrollBy(0, 10);
+      setTarget(targetAt(current.x, current.y));
+      current.frame = requestAnimationFrame(track);
+    }
+    current.frame = requestAnimationFrame(track);
+  }
+
+  function endDrag(event: PointerEvent<HTMLButtonElement>, dropped: boolean) {
+    const current = drag.current;
+    if (!current || current.pointer !== event.pointerId) return;
+    cancelAnimationFrame(current.frame);
+    drag.current = null;
+    setTarget("");
+    if (dropped) move(current.source, targetAt(event.clientX, event.clientY));
+  }
+
+  function toggleSorting() {
+    if (sorting) {
+      try { localStorage.setItem(orderKey, JSON.stringify(items.map((item) => item.href))); } catch {}
+    }
+    setSorting(!sorting);
+  }
+
   return (
     <main className="min-h-screen bg-[#f7f4ed] px-6 py-12 text-[#2f3732]">
       <div className="mx-auto max-w-5xl">
-        <p className="text-sm font-medium text-[#6f8f7e]">后台管理</p>
+        <div className="flex items-center justify-between gap-4">
+          <p className="text-sm font-medium text-[#6f8f7e]">后台管理</p>
+          <button type="button" aria-pressed={sorting} onClick={toggleSorting} className="min-h-11 rounded-full border border-[#ddd5c8] bg-white px-5 text-sm font-medium text-[#465c50]">
+            {sorting ? "完成" : "排序"}
+          </button>
+        </div>
         <h1 className="mt-3 text-3xl font-semibold tracking-tight">资料管理中心</h1>
         <div className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          {links.map((item) => (
+          {items.map((item, index) => sorting ? (
+            <div key={item.href} data-admin-sort-item={item.href} className={`flex items-center gap-3 rounded-2xl border bg-white p-6 shadow-sm ${target === item.href ? "border-[#6f8f7e] ring-1 ring-[#6f8f7e]" : "border-[#e4ded2]"}`}>
+              <div className="min-w-0 flex-1">
+                <h2 className="text-xl font-semibold">{item.title}</h2>
+                <p className="mt-3 text-sm leading-7 text-[#717b75]">{item.description}</p>
+              </div>
+              <button type="button" aria-label={`调整${item.title}的顺序，可拖动或使用上下方向键`}
+                className="flex h-11 w-11 shrink-0 touch-none cursor-grab select-none items-center justify-center rounded-lg bg-[#f3efe8] text-lg text-[#596b61] active:cursor-grabbing"
+                onPointerDown={(event) => startDrag(event, item.href)}
+                onPointerMove={(event) => {
+                  const current = drag.current;
+                  if (current?.pointer === event.pointerId) { current.x = event.clientX; current.y = event.clientY; }
+                }}
+                onPointerUp={(event) => endDrag(event, true)}
+                onPointerCancel={(event) => endDrag(event, false)}
+                onLostPointerCapture={(event) => endDrag(event, false)}
+                onKeyDown={(event) => {
+                  if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
+                  event.preventDefault();
+                  const adjacent = items[index + (event.key === "ArrowUp" ? -1 : 1)];
+                  if (adjacent) move(item.href, adjacent.href);
+                }}>
+                <span aria-hidden="true">☰</span>
+              </button>
+            </div>
+          ) : (
             <Link key={item.href} href={item.href} className="rounded-2xl border border-[#e4ded2] bg-white p-6 shadow-sm transition hover:-translate-y-0.5 hover:border-[#90a99a]">
               <h2 className="text-xl font-semibold">{item.title}</h2>
               <p className="mt-3 text-sm leading-7 text-[#717b75]">{item.description}</p>
