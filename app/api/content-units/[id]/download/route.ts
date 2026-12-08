@@ -8,6 +8,7 @@ import { getContentUnitDownloadFilePath, updateContentUnitCounter } from "@/lib/
 import { applyAuthCookies, getServerSession } from "@/lib/server-auth";
 import { annualMembershipRequired, getMaterialEntitlement } from "@/lib/material-access";
 import { materialPurchaseAccess, redeemMaterialPurchase } from "@/lib/material-purchase";
+import { getSupabaseAdmin } from "@/lib/supabase/admin";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -90,8 +91,12 @@ async function download(id: string, { redeem = false, attachment = false, unlock
     const slug = id.replace(/^content-/, "");
     const userId = ticket === null ? session?.user.id : browserLinkUser(ticket, slug);
     if (!userId) {
-      if (handoff) return finish(browserDownloadPage("链接已失效", "请回到微信，重新生成当前资料的下载链接。", 403));
-      return finish(NextResponse.json({ error: "下载链接无效或已过期，请回到微信重新生成。" }, { status: 403 }));
+      const downloadPage = "/membership/materials?slug=" + encodeURIComponent(slug);
+      return finish(browserDownloadPage(
+        "下载链接已失效",
+        `使用购买时的账号重新核验下载资格。</p><p><a href="${downloadPage}">返回资料下载页</a>`,
+        403
+      ));
     }
     const entitlement = await getMaterialEntitlement(userId);
     const purchase = entitlement.canDownload ? null : await materialPurchaseAccess(userId, slug);
@@ -123,6 +128,20 @@ async function download(id: string, { redeem = false, attachment = false, unlock
     await updateContentUnitCounter(slug, "downloadCount", 1).catch((error) => {
       console.error("Failed to update download count", error);
     });
+    if (ticket !== null) {
+      try {
+        const { error } = await getSupabaseAdmin().from("downloads").upsert({
+          user_id: userId,
+          article_slug: slug,
+          title: file.title,
+          file_type: file.file?.fileType || path.extname(file.path).slice(1).toUpperCase(),
+          created_at: new Date().toISOString()
+        }, { onConflict: "user_id,article_slug" });
+        if (error) console.error("Failed to record browser download", error.code);
+      } catch {
+        console.error("Failed to record browser download");
+      }
+    }
     return finish(new NextResponse(new Uint8Array(buffer), { headers: {
       "Content-Type": attachment ? "application/octet-stream" : contentType(name),
       "X-Content-Type-Options": "nosniff",

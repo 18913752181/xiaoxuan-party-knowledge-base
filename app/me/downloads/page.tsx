@@ -37,11 +37,18 @@ export default function DownloadsPage() {
       </div>
       <div className="mt-6 overflow-hidden rounded-2xl border border-brand-line bg-white shadow-soft">
         {records.map((record) => (
-          <div key={record.article_slug} className="grid gap-2 border-b border-brand-line px-5 py-4 text-sm md:grid-cols-[1fr_180px]">
-            <Link href={`/materials/${record.article_slug}`} className="font-medium text-brand-ink transition hover:text-[#8d2f32]">
-              {record.title}
+          <div key={record.article_slug} className="flex flex-wrap items-center justify-between gap-3 border-b border-brand-line px-5 py-4 text-sm">
+            <div className="min-w-0">
+              <Link href={`/materials/${encodeURIComponent(record.article_slug)}`} className="break-words font-medium text-brand-ink hover:underline">
+                {record.title}
+              </Link>
+              <p className="mt-1 text-neutral-500">
+                {[record.file_type, new Date(record.downloaded_at).toLocaleString("zh-CN")].filter(Boolean).join(" · ")}
+              </p>
+            </div>
+            <Link href={`/membership/materials?slug=${encodeURIComponent(record.article_slug.replace(/^content-/, ""))}`} className="inline-flex min-h-11 items-center rounded-xl border border-brand-line px-4 font-medium text-brand-ink hover:bg-neutral-50">
+              再次下载
             </Link>
-            <span className="text-neutral-500">{new Date(record.downloaded_at).toLocaleString("zh-CN")}</span>
           </div>
         ))}
         {records.length === 0 ? <p className="p-8 text-neutral-500">还没有下载记录。</p> : null}
