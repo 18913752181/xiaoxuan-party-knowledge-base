@@ -22,13 +22,13 @@ export default async function LibraryPage() {
   const materials = (await listContentUnits()).map(contentUnitToMaterialSummary);
   const now = Date.now();
   const chinaOffset = 8 * 60 * 60 * 1000;
-  const chinaMonday = new Date(now + chinaOffset);
-  chinaMonday.setUTCDate(chinaMonday.getUTCDate() - (chinaMonday.getUTCDay() + 6) % 7);
-  chinaMonday.setUTCHours(0, 0, 0, 0);
-  const weekStart = chinaMonday.getTime() - chinaOffset;
+  const chinaWindowStart = new Date(now + chinaOffset);
+  chinaWindowStart.setUTCDate(chinaWindowStart.getUTCDate() - 6);
+  chinaWindowStart.setUTCHours(0, 0, 0, 0);
+  const windowStart = chinaWindowStart.getTime() - chinaOffset;
   const weeklyUpdateCount = materials.filter(({ updated_at }) => {
     const updated = Date.parse(/^\d{4}-\d{2}-\d{2}$/.test(updated_at) ? updated_at + "T00:00:00+08:00" : updated_at);
-    return updated >= weekStart && updated <= now;
+    return updated >= windowStart && updated <= now;
   }).length;
   return <ResourceLibrary initialMaterials={materials} weeklyUpdateCount={weeklyUpdateCount} />;
 }
