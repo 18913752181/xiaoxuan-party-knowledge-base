@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
-import { contentUnitToMaterial, listContentUnits, updateContentUnitMeta, updateContentUnitOrder } from "@/lib/content-units";
+import { contentUnitToMaterial, contentUnitToMaterialSummary, listContentUnits, updateContentUnitMeta, updateContentUnitOrder } from "@/lib/content-units";
 import { requireAdmin, withAuthCookies } from "@/lib/admin-auth";
 
 export const runtime = "nodejs";
@@ -16,9 +16,15 @@ export async function GET(request: Request) {
   if (!check.ok) return check.response;
 
   const units = await listContentUnits({ includeHidden: true });
-  if (new URL(request.url).searchParams.get("view") === "relations") {
+  const view = new URL(request.url).searchParams.get("view");
+  if (view === "relations") {
     return withAuthCookies(check.session, NextResponse.json(units.map(({ slug, meta }) => ({
       id: slug, slug, title: meta.title, topic: meta.topic, category: meta.category
+    })), { headers: { "Cache-Control": "private, no-store" } }));
+  }
+  if (view === "list") {
+    return withAuthCookies(check.session, NextResponse.json(units.map((unit) => ({
+      ...contentUnitToMaterialSummary(unit), relatedMap: unit.relatedMap
     })), { headers: { "Cache-Control": "private, no-store" } }));
   }
   return withAuthCookies(check.session, NextResponse.json(units.map(contentUnitToMaterial)));

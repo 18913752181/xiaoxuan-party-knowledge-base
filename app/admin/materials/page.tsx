@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import ConfirmDialog from "@/components/admin/ConfirmDialog";
 import MoveMaterialDialog from "@/components/admin/MoveMaterialDialog";
+import { useAuth } from "@/contexts/AuthContext";
 import type { Material } from "@/lib/types";
 
 function uniqueMaterials(rows: Material[]) {
@@ -16,9 +17,27 @@ function uniqueMaterials(rows: Material[]) {
   });
 }
 
+type MaterialSnapshot = { adminId: string; materials: Material[] };
+let lastList: MaterialSnapshot | null = null;
+
 export default function AdminMaterialsPage() {
-  const [materials, setMaterials] = useState<Material[]>([]);
-  const [message, setMessage] = useState("正在读取资料...");
+  const { profile, loading: authLoading } = useAuth();
+  const adminId = profile?.is_admin ? profile.id : "";
+  const cached = adminId && lastList?.adminId === adminId ? lastList : null;
+  const [snapshot, setSnapshot] = useState<MaterialSnapshot | null>(cached);
+  const materials = snapshot?.adminId === adminId ? snapshot.materials : cached?.materials ?? [];
+  const [message, setMessage] = useState(cached ? "" : "正在读取资料...");
+  const listRevision = useRef(0);
+  const listRequest = useRef<AbortController | null>(null);
+
+  function setMaterials(update: Material[] | ((current: Material[]) => Material[])) {
+    listRevision.current++;
+    const current = lastList?.adminId === adminId ? lastList.materials : materials;
+    const next = typeof update === "function" ? update(current) : update;
+    const snapshot = { adminId, materials: next };
+    lastList = snapshot;
+    setSnapshot(snapshot);
+  }
   const [deletingSlug, setDeletingSlug] = useState("");
   const [pendingDelete, setPendingDelete] = useState<Material | null>(null);
   const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
@@ -62,21 +81,44 @@ export default function AdminMaterialsPage() {
   const movingMaterial = filteredMaterials[movingIndex];
 
   const loadMaterials = useCallback(async () => {
-    setMessage("正在读取资料...");
+    listRequest.current?.abort();
+    if (!adminId) {
+      lastList = null;
+      setMessage(authLoading ? "正在读取资料..." : "请重新登录管理员账号。");
+      return;
+    }
+    const controller = new AbortController();
+    listRequest.current = controller;
+    const revision = listRevision.current;
+    if (lastList?.adminId !== adminId) setMessage("正在读取资料...");
     try {
-      const response = await fetch("/api/admin/materials", { cache: "no-store" });
+      const response = await fetch("/api/admin/materials?view=list", { cache: "no-store", signal: controller.signal });
+      if (controller.signal.aborted) return;
+      if (response.status === 401 || response.status === 403) {
+        lastList = null;
+        setSnapshot(null);
+        setSelectedSlugs([]);
+        setMessage("登录已失效或没有管理权限，请重新登录。");
+        return;
+      }
       if (!response.ok) throw new Error("资料读取失败");
-      const rows = await response.json();
-      setMaterials(Array.isArray(rows) ? uniqueMaterials(rows) : []);
-      setSelectedSlugs([]);
+      const rows: Material[] = await response.json();
+      if (controller.signal.aborted || listRevision.current !== revision) return;
+      const refreshed = { adminId, materials: uniqueMaterials(rows) };
+      lastList = refreshed;
+      setSnapshot(refreshed);
+      const slugs = new Set(refreshed.materials.map((item) => item.slug || item.id));
+      setSelectedSlugs((current) => current.filter((slug) => slugs.has(slug)));
       setMessage("");
     } catch (error) {
+      if (controller.signal.aborted || listRevision.current !== revision) return;
       setMessage(error instanceof Error ? `读取失败：${error.message}` : "读取失败");
     }
-  }, []);
+  }, [adminId, authLoading]);
 
   useEffect(() => {
-    loadMaterials();
+    void loadMaterials();
+    return () => listRequest.current?.abort();
   }, [loadMaterials]);
 
   // 手机浏览器会拦截 window.confirm，改为自绘对话框：先记录待删除项，确认后执行
@@ -201,7 +243,9 @@ export default function AdminMaterialsPage() {
       return;
     }
 
+    const previousOrder = materials;
     setSavingOrder(true);
+    setMaterials(uniqueNextMaterials);
     setMessage("正在保存资料顺序...");
     try {
       const response = await fetch("/api/admin/materials", {
@@ -214,6 +258,13 @@ export default function AdminMaterialsPage() {
       setMaterials(Array.isArray(data.materials) ? uniqueMaterials(data.materials) : uniqueNextMaterials);
       setMessage("资料顺序已保存，前台展示顺序已同步更新。");
     } catch (error) {
+      setMaterials((current) => {
+        const previousPositions = new Map(previousOrder.map((item, index) => [item.slug || item.id, index]));
+        return [...current].sort((a, b) =>
+          (previousPositions.get(a.slug || a.id) ?? previousOrder.length) -
+          (previousPositions.get(b.slug || b.id) ?? previousOrder.length)
+        );
+      });
       await loadMaterials();
       setMessage(error instanceof Error ? error.message : "顺序保存失败");
     } finally {
