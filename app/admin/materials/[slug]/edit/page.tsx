@@ -7,6 +7,8 @@ import { useEffect, useState } from "react";
 import type { Material } from "@/lib/types";
 import { WorkClassificationFields } from "@/components/WorkClassificationFields";
 
+type RelationMaterial = Pick<Material, "slug" | "id" | "title" | "topic" | "category">;
+
 const statusOptions = [
   { value: "draft", label: "草稿" },
   { value: "published", label: "已发布" },
@@ -33,7 +35,9 @@ export default function AdminMaterialEditPage() {
   const params = useParams<{ slug: string }>();
   const [material, setMaterial] = useState<Material | null>(null);
   const [topics, setTopics] = useState<string[]>([]);
-  const [allMaterials, setAllMaterials] = useState<Material[]>([]);
+  const [allMaterials, setAllMaterials] = useState<RelationMaterial[] | null>(null);
+  const [relationsLoading, setRelationsLoading] = useState(false);
+  const [relationsError, setRelationsError] = useState("");
   const [form, setForm] = useState<Record<string, string>>({});
   const [file, setFile] = useState<File | null>(null);
   const [isVip, setIsVip] = useState(false);
@@ -41,14 +45,20 @@ export default function AdminMaterialEditPage() {
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    fetch(`/api/admin/materials/${encodeURIComponent(params.slug)}`, { cache: "no-store" })
-      .then((response) => (response.ok ? response.json() : null))
-      .then((row: Material | null) => {
-        if (!row) {
-          setMessage("未找到资料。");
-          return;
-        }
-
+    const controller = new AbortController();
+    setMaterial(null);
+    setMessage("正在读取资料...");
+    fetch(`/api/admin/materials/${encodeURIComponent(params.slug)}?view=edit`, {
+      cache: "no-store", signal: controller.signal
+    })
+      .then(async (response) => {
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || "无法读取资料");
+        return data as { material: Material; topics: string[] };
+      })
+      .then(({ material: row, topics }) => {
+        if (controller.signal.aborted) return;
+        setTopics(topics);
         setMaterial(row);
         setIsVip(Boolean(row.member_only));
         setForm({
@@ -77,57 +87,26 @@ export default function AdminMaterialEditPage() {
         });
         setMessage("");
       })
-      .catch((error) => setMessage(`读取失败：${error.message}`));
+      .catch((error) => {
+        if (!controller.signal.aborted) setMessage(`读取失败：${error.message}`);
+      });
+    return () => controller.abort();
   }, [params.slug]);
 
-  useEffect(() => {
-    fetch("/api/admin/materials", { cache: "no-store" })
-      .then((response) => (response.ok ? response.json() : []))
-      .then((rows) => setAllMaterials(Array.isArray(rows) ? rows : []))
-      .catch(() => setAllMaterials([]));
-  }, []);
-
-  useEffect(() => {
-    let active = true;
-
-    async function loadTopics() {
-      try {
-        const response = await fetch("/api/admin/topics", { cache: "no-store" });
-        const data = await response.json();
-        const rows = Array.isArray(data.topics) ? data.topics : [];
-        if (!active) return;
-        setTopics(rows);
-
-        const latestResponse = await fetch(`/api/admin/materials/${encodeURIComponent(params.slug)}`, {
-          cache: "no-store"
-        });
-        const latest: Material | null = latestResponse.ok ? await latestResponse.json() : null;
-        if (!active || !latest) return;
-        const latestTopic = latest.topic || latest.category || "";
-        setForm((current) =>
-          current.topic && !rows.includes(current.topic) && rows.includes(latestTopic)
-            ? { ...current, topic: latestTopic, category: latestTopic }
-            : current
-        );
-      } catch {
-        if (active) setTopics([]);
-      }
+  async function loadRelations() {
+    if (allMaterials || relationsLoading) return;
+    setRelationsLoading(true);
+    setRelationsError("");
+    try {
+      const response = await fetch("/api/admin/materials?view=relations", { cache: "no-store" });
+      if (!response.ok) throw new Error("关联资料读取失败，请重试。");
+      setAllMaterials(await response.json());
+    } catch {
+      setRelationsError("关联资料读取失败，请重试。");
+    } finally {
+      setRelationsLoading(false);
     }
-
-    function handleVisibilityChange() {
-      if (document.visibilityState === "visible") void loadTopics();
-    }
-
-    void loadTopics();
-    window.addEventListener("focus", loadTopics);
-    document.addEventListener("visibilitychange", handleVisibilityChange);
-
-    return () => {
-      active = false;
-      window.removeEventListener("focus", loadTopics);
-      document.removeEventListener("visibilitychange", handleVisibilityChange);
-    };
-  }, [params.slug]);
+  }
 
   function setField(key: string, value: string) {
     setForm((current) => ({ ...current, [key]: value, ...(key === "topic" ? { category: value } : {}) }));
@@ -170,7 +149,7 @@ export default function AdminMaterialEditPage() {
     );
   }
 
-  const topicOptions = topics.length ? topics : [form.topic || material.topic || material.category].filter(Boolean);
+  const topicOptions = Array.from(new Set([...topics, form.topic || material.topic || material.category].filter(Boolean)));
 
   return (
     <main className="min-h-screen bg-[#f7f4ed] px-6 py-10 text-[#2f3732]">
@@ -240,13 +219,22 @@ export default function AdminMaterialEditPage() {
 
         <Section title="知识网络">
           <p className="text-sm leading-6 text-[#6d746f]">按实际工作顺序关联上一步和下一步资料。未填写的关系不会在前台显示。</p>
+          {!allMaterials ? (
+            <div className="mt-3 flex flex-wrap items-center gap-3">
+              <button type="button" onClick={loadRelations} disabled={relationsLoading} className="rounded-full border border-[#ddd5c8] px-4 py-2 text-sm text-[#48524c] disabled:opacity-60">
+                {relationsLoading ? "正在读取关联资料…" : "加载可关联资料"}
+              </button>
+              {relationsError ? <p role="status" className="text-sm text-[#a6404d]">{relationsError}</p> : null}
+            </div>
+          ) : null}
           <div className="mt-2 grid gap-4 md:grid-cols-2">
             {networkFields.map((field) => (
               <RelationPicker
                 key={field.key}
                 label={field.label}
                 value={form[field.key] || ""}
-                materials={allMaterials}
+                materials={allMaterials || []}
+                ready={allMaterials !== null}
                 currentSlug={material.slug || material.id}
                 onChange={(value) => setField(field.key, value)}
               />
@@ -265,10 +253,11 @@ export default function AdminMaterialEditPage() {
   );
 }
 
-function RelationPicker({ label, value, materials, currentSlug, onChange }: {
+function RelationPicker({ label, value, materials, ready, currentSlug, onChange }: {
   label: string;
   value: string;
-  materials: Material[];
+  materials: RelationMaterial[];
+  ready: boolean;
   currentSlug: string;
   onChange: (value: string) => void;
 }) {
@@ -294,7 +283,7 @@ function RelationPicker({ label, value, materials, currentSlug, onChange }: {
     <div className="mt-4 rounded-2xl border border-[#e4ded2] bg-[#fffdf8] p-4">
       <h3 className="text-sm font-semibold text-[#48524c]">{label}</h3>
       <div className="mt-3 grid gap-2 sm:grid-cols-2">
-        <select value={topic} onChange={(event) => { setTopic(event.target.value); setArticle(""); }} className="w-full rounded-xl border border-[#ddd5c8] bg-white px-3 py-3 text-sm outline-none focus:border-[#7f9a8a]">
+        <select value={topic} disabled={!ready} onChange={(event) => { setTopic(event.target.value); setArticle(""); }} className="w-full rounded-xl border border-[#ddd5c8] bg-white px-3 py-3 text-sm outline-none focus:border-[#7f9a8a]">
           <option value="">选择专题</option>
           {topicOptions.map((item) => <option key={item} value={item}>{item}</option>)}
         </select>

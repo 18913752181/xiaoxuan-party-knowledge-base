@@ -11,11 +11,16 @@ function revalidatePublicMaterialLists() {
   revalidatePath("/library/materials");
 }
 
-export async function GET() {
+export async function GET(request: Request) {
   const check = await requireAdmin();
   if (!check.ok) return check.response;
 
   const units = await listContentUnits({ includeHidden: true });
+  if (new URL(request.url).searchParams.get("view") === "relations") {
+    return withAuthCookies(check.session, NextResponse.json(units.map(({ slug, meta }) => ({
+      id: slug, slug, title: meta.title, topic: meta.topic, category: meta.category
+    })), { headers: { "Cache-Control": "private, no-store" } }));
+  }
   return withAuthCookies(check.session, NextResponse.json(units.map(contentUnitToMaterial)));
 }
 

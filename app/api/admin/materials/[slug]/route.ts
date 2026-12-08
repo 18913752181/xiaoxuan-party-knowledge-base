@@ -7,6 +7,7 @@ import {
   getContentUnitBySlug,
   updateContentUnit,
 } from "@/lib/content-units";
+import { listTopics } from "@/lib/topics";
 import { requireAdmin, withAuthCookies } from "@/lib/admin-auth";
 
 export const runtime = "nodejs";
@@ -28,13 +29,20 @@ async function fileToBuffer(file: File) {
   return Buffer.from(await file.arrayBuffer());
 }
 
-export async function GET(_request: Request, { params }: { params: { slug: string } }) {
+export async function GET(request: Request, { params }: { params: { slug: string } }) {
   const check = await requireAdmin();
   if (!check.ok) return check.response;
 
-  const unit = await getContentUnitBySlug(params.slug, { includeHidden: true });
-  if (!unit) return NextResponse.json({ error: "未找到资料。" }, { status: 404 });
-  return withAuthCookies(check.session, NextResponse.json(contentUnitToMaterial(unit)));
+  const editing = new URL(request.url).searchParams.get("view") === "edit";
+  const [unit, topics] = await Promise.all([
+    getContentUnitBySlug(params.slug, { includeHidden: true }),
+    editing ? listTopics() : []
+  ]);
+  if (!unit) return withAuthCookies(check.session, NextResponse.json({ error: "未找到资料。" }, { status: 404 }));
+  const material = contentUnitToMaterial(unit);
+  return withAuthCookies(check.session, NextResponse.json(editing ? { material, topics } : material, {
+    headers: { "Cache-Control": "private, no-store" }
+  }));
 }
 
 export async function PUT(request: Request, { params }: { params: { slug: string } }) {
