@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { beijingMonthRange } from "@/lib/beijing-month";
 
 type PaidOrder = {
   out_trade_no: string;
@@ -98,11 +99,46 @@ export function summarizePaidOrders(membership: PaidOrder[], materials: PaidOrde
   return stats;
 }
 
-export async function getOrderStats(admin: SupabaseClient, internalUserIds?: ReadonlySet<string>) {
+export type OrderOverview = OrderStats & {
+  totalOrders: number;
+  monthOrders: number;
+  monthPaidOrders: number;
+};
+
+async function countOrders(
+  admin: SupabaseClient,
+  table: "membership_orders" | "material_purchase_orders",
+  excluded: ReadonlySet<string>,
+  month?: ReturnType<typeof beijingMonthRange>,
+  paid = false
+) {
+  let query = admin.from(table).select("out_trade_no", { count: "exact", head: true });
+  if (excluded.size) query = query.not("user_id", "in", "(" + Array.from(excluded).join(",") + ")");
+  if (table === "membership_orders") {
+    const emailFilters = internalOrderEmails.map((email) => "email.not.ilike." + email.replaceAll("_", "\\_"));
+    query = query.or("email.is.null,and(" + emailFilters.join(",") + ")");
+  }
+  if (month) query = query.gte("created_at", month.start).lt("created_at", month.end);
+  if (paid) query = query.eq("status", "paid");
+  const { count, error } = await query;
+  if (error) throw error;
+  return count ?? 0;
+}
+
+export async function getOrderStats(admin: SupabaseClient, internalUserIds?: ReadonlySet<string>): Promise<OrderOverview> {
   const excluded = internalUserIds || await getInternalOrderUserIds(admin);
-  const [membership, materials] = await Promise.all([
+  const month = beijingMonthRange();
+  const countBoth = async (range?: typeof month, paid = false) => {
+    const [membership, materials] = await Promise.all([
+      countOrders(admin, "membership_orders", excluded, range, paid),
+      countOrders(admin, "material_purchase_orders", excluded, range, paid)
+    ]);
+    return membership + materials;
+  };
+  const [membership, materials, totalOrders, monthOrders, monthPaidOrders] = await Promise.all([
     paidOrders(admin, "membership_orders", "out_trade_no,user_id,email,plan_code,amount_total"),
-    paidOrders(admin, "material_purchase_orders", "out_trade_no,user_id,amount_total")
+    paidOrders(admin, "material_purchase_orders", "out_trade_no,user_id,amount_total"),
+    countBoth(), countBoth(month), countBoth(month, true)
   ]);
-  return summarizePaidOrders(membership, materials, excluded);
+  return { ...summarizePaidOrders(membership, materials, excluded), totalOrders, monthOrders, monthPaidOrders };
 }

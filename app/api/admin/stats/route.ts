@@ -1,6 +1,7 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { NextResponse } from "next/server";
 import { requireAdmin, withAuthCookies } from "@/lib/admin-auth";
+import { beijingMonthRange } from "@/lib/beijing-month";
 import { listContentUnits } from "@/lib/content-units";
 
 export const dynamic = "force-dynamic";
@@ -58,6 +59,24 @@ function countDistinct(rows: Row[], key: string) {
   return new Set(rows.map((row) => String(row[key] || "")).filter(Boolean)).size;
 }
 
+async function monthlyActiveUsers(supabase: SupabaseClient) {
+  const { start, end } = beijingMonthRange();
+  const users = new Set<string>();
+  const pageSize = 500;
+  let cursor: string | undefined;
+  for (;;) {
+    let query = supabase.from("logins").select("id,user_id")
+      .gte("created_at", start).lt("created_at", end)
+      .order("id").limit(pageSize);
+    if (cursor) query = query.gt("id", cursor);
+    const { data, error } = await query;
+    if (error) throw error;
+    for (const row of data) users.add(row.user_id);
+    if (data.length < pageSize) return users.size;
+    cursor = data[data.length - 1].id;
+  }
+}
+
 export async function GET(request: Request) {
   const check = await requireAdmin();
   if (!check.ok) return check.response;
@@ -67,13 +86,18 @@ export async function GET(request: Request) {
   const fromISO = parseDateParam(url.searchParams.get("from"), shanghaiDayStart(-29));
   const toISO = parseDateParam(url.searchParams.get("to"), shanghaiDayStart(0)).replace("T00:00:00", "T23:59:59");
 
-  const [downloadRows, favoriteRows, loginRows, donationRows, profileRows, units] = await Promise.all([
+  const [downloadRows, favoriteRows, loginRows, donationRows, profileRows, units, userCount, monthlyActive] = await Promise.all([
     safeSelect(supabase, "downloads", "user_id,article_slug,title,created_at"),
     safeSelect(supabase, "favorites", "user_id,article_slug,title,category,created_at"),
     safeSelect(supabase, "logins", "user_id,created_at"),
     safeSelect(supabase, "donations", "user_id,amount_cents,source_slug,source_title,status,created_at"),
     safeSelect(supabase, "profiles", "id,email,member_status,member_expires_at", "created_at") as Promise<Row[]>,
-    listContentUnits().catch(() => [])
+    listContentUnits().catch(() => []),
+    supabase.from("profiles").select("id", { count: "exact", head: true }),
+    monthlyActiveUsers(supabase).catch((error: unknown) => {
+      console.error("Monthly active user count failed", error);
+      return null;
+    })
   ]);
 
   const profiles = profileRows as unknown as ProfileRow[];
@@ -166,6 +190,8 @@ export async function GET(request: Request) {
   return withAuthCookies(check.session, NextResponse.json({
     range: { from: fromISO.slice(0, 10), to: toISO.slice(0, 10) },
     tiles: {
+      totalUsers: userCount.count,
+      monthlyActiveUsers: monthlyActive,
       downloadsTotal,
       downloadsToday,
       favoritesTotal,

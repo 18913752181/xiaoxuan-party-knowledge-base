@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import type { OrderStats, OrderStatsGroup } from "@/lib/admin-order-stats";
+import type { OrderOverview, OrderStatsGroup } from "@/lib/admin-order-stats";
 
 type Order = {
   id: string;
@@ -29,7 +29,7 @@ const statusText: Record<string, string> = {
 const orderType = { membership: "会员", single: "单份资料", pair: "双份资料", bundle: "资料包" };
 const money = (cents: number) => "¥" + (cents / 100).toLocaleString("zh-CN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
-function OrderSummary({ stats }: { stats: OrderStats }) {
+function OrderSummary({ stats }: { stats: OrderOverview }) {
   const groups: Array<{ label: string; data: OrderStatsGroup; membership?: boolean }> = [
     { label: "年费会员", data: stats.annual, membership: true },
     { label: "月费会员", data: stats.monthly, membership: true },
@@ -49,6 +49,17 @@ function OrderSummary({ stats }: { stats: OrderStats }) {
           </div>
           <p className="text-sm text-neutral-500">{stats.orders.toLocaleString("zh-CN")} 笔已支付订单</p>
         </div>
+        <dl className="mt-5 grid grid-cols-2 gap-4 border-t border-[#eee8df] pt-5">
+          <div>
+            <dt className="text-sm text-[#59625d]">总订单</dt>
+            <dd className="mt-2 text-xl font-semibold tabular-nums">{stats.totalOrders.toLocaleString("zh-CN")} 笔</dd>
+          </div>
+          <div>
+            <dt className="text-sm text-[#59625d]">本月订单</dt>
+            <dd className="mt-2 text-xl font-semibold tabular-nums">{stats.monthOrders.toLocaleString("zh-CN")} 笔</dd>
+            <dd className="mt-1 text-sm text-neutral-500">其中已支付 {stats.monthPaidOrders.toLocaleString("zh-CN")} 笔</dd>
+          </div>
+        </dl>
         <dl className="mt-5 grid grid-cols-2 gap-x-6 gap-y-5 border-t border-[#eee8df] pt-5 lg:grid-cols-4">
           {groups.map(({ label, data, membership }) => (
             <div key={label}>
@@ -62,14 +73,14 @@ function OrderSummary({ stats }: { stats: OrderStats }) {
           ))}
         </dl>
       </div>
-      <p className="mt-3 text-xs leading-relaxed text-neutral-500">统计全部历史已支付订单，已排除内部账号及退款订单。会员人数按各套餐付费账号去重，续费计入订单和收入。</p>
+      <p className="mt-3 text-xs leading-relaxed text-neutral-500">订单按创建时间归入北京时间自然月，排除内部账号。实收及已支付统计排除退款订单。会员人数按各套餐付费账号去重，续费计入订单和收入。</p>
     </section>
   );
 }
 
 export default function AdminOrdersPage() {
   const [orders, setOrders] = useState<Order[]>([]);
-  const [stats, setStats] = useState<OrderStats | null>(null);
+  const [stats, setStats] = useState<OrderOverview | null>(null);
   const [message, setMessage] = useState("正在读取订单…");
 
   useEffect(() => {

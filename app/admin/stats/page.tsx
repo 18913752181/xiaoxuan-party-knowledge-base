@@ -6,6 +6,8 @@ import { useCallback, useEffect, useState } from "react";
 type Stats = {
   range: { from: string; to: string };
   tiles: {
+    totalUsers: number | null;
+    monthlyActiveUsers: number | null;
     downloadsTotal: number;
     downloadsToday: number;
     favoritesTotal: number;
@@ -107,6 +109,8 @@ export default function AdminStatsPage() {
         { label: "今日下载次数", value: stats.tiles.downloadsToday },
         { label: "累计收藏次数", value: stats.tiles.favoritesTotal },
         { label: "当前收藏人数", value: stats.tiles.favoriteUsers },
+        { label: "资料库总用户数", value: stats.tiles.totalUsers ?? "暂不可用" },
+        { label: "月度活跃用户数（本月登录去重）", value: stats.tiles.monthlyActiveUsers ?? "暂不可用" },
         { label: "累计登录人数", value: stats.tiles.loginUsers },
         { label: "当前登录人数(24h)", value: stats.tiles.activeLoginUsers },
         { label: "当前会员人数", value: stats.tiles.membersActive },
