@@ -73,6 +73,8 @@ function CandidateEditor({ item, data, send, busy, uploadDone, report }: { item:
       const response = await fetch("/api/admin/production/" + item.id + "/file", { method: "POST", body: form });
       const next = await response.json(); if (!response.ok) throw Error(next.error || "上传失败");
       uploadDone();
+      report("附件已上传。");
+      window.requestAnimationFrame(() => window.scrollTo({ top: 0 }));
     } catch (error) { report(error instanceof Error ? error.message : "上传失败"); }
     finally { setUploading(false); }
   }

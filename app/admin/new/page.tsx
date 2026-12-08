@@ -131,6 +131,7 @@ function NewMaterialForm({ draftId }: { draftId: string }) {
   const [isVip, setIsVip] = useState(false);
   const [loading, setLoading] = useState(false);
   const [status, setStatus] = useState("");
+  const [uploadSuccess, setUploadSuccess] = useState("");
   const [uploadProgress, setUploadProgress] = useState<string[]>([]);
   const [isDragging, setIsDragging] = useState(false);
   const [draft, setDraft] = useState<Candidate | null>(null);
@@ -254,6 +255,7 @@ function NewMaterialForm({ draftId }: { draftId: string }) {
 
   async function submit() {
     if (draftId && (!draft || submitted || loading)) return;
+    setUploadSuccess("");
     if (draft) {
       if (!form.title.trim() || !form.topic) return setStatus("请填写标题和所属专题。");
       setLoading(true);
@@ -269,7 +271,9 @@ function NewMaterialForm({ draftId }: { draftId: string }) {
         const result = await response.json();
         if (!response.ok) throw Error(result.error || "上传失败");
         setSubmitted(true);
-        setStatus("已上传，可在资料列表查看。");
+        setStatus("");
+        setUploadSuccess("已上传，可在资料列表查看。");
+        window.requestAnimationFrame(() => window.scrollTo({ top: 0 }));
       } catch (error) {
         setStatus(error instanceof Error ? error.message : "上传失败，请重试。");
       } finally { setLoading(false); }
@@ -315,8 +319,9 @@ function NewMaterialForm({ draftId }: { draftId: string }) {
       setFiles([]);
       setFileInputKey((current) => current + 1);
       setIsVip(false);
-      setStatus(`已成功上传 ${results.length} 份资料。`);
-      window.requestAnimationFrame(() => window.scrollTo({ top: 0, behavior: "smooth" }));
+      setStatus("");
+      setUploadSuccess(`已成功上传 ${results.length} 份资料。`);
+      window.requestAnimationFrame(() => window.scrollTo({ top: 0 }));
     } else {
       setStatus(`已上传 ${results.length} 份，${failed.length} 份失败；失败项未创建，可修正后重新选择上传。`);
     }
@@ -336,6 +341,7 @@ function NewMaterialForm({ draftId }: { draftId: string }) {
         <h1 className="mt-4 text-3xl font-semibold">{draftId ? "新增资料" : "资料管理中心"}</h1>
         <p className="mt-3 text-sm leading-7 text-[#6d746f]">{draftId ? "核对附件和资料信息，确认后上传到资料库。" : "上传资料文件，补充知识说明，形成可下载、可检索、可关联的资料节点。"}</p>
 
+        {uploadSuccess ? <p role="status" className="mt-4 text-sm font-medium text-[#486455]">{uploadSuccess}</p> : null}
         {draftId && !draft ? <p role="status" className="mt-5 text-sm">{status}</p> : <>
         <Section title="一、上传资料文件">
           {draft?.staged_file ? <div className="mb-4 rounded-xl bg-[#f7f4ed] p-4 text-sm">

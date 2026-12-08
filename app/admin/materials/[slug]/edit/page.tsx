@@ -43,6 +43,7 @@ export default function AdminMaterialEditPage() {
   const [isVip, setIsVip] = useState(false);
   const [message, setMessage] = useState("正在读取资料...");
   const [saving, setSaving] = useState(false);
+  const [uploadSuccess, setUploadSuccess] = useState(false);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -114,6 +115,7 @@ export default function AdminMaterialEditPage() {
 
   async function save() {
     setSaving(true);
+    setUploadSuccess(false);
     setMessage("正在保存...");
 
     try {
@@ -133,7 +135,11 @@ export default function AdminMaterialEditPage() {
       if (!response.ok) throw new Error(data.error || "保存失败");
 
       setMaterial(data.material);
-      setMessage("保存成功，前台已更新。");
+      setMessage(file ? "" : "保存成功，前台已更新。");
+      if (file) {
+        setUploadSuccess(true);
+        window.requestAnimationFrame(() => window.scrollTo({ top: 0 }));
+      }
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "保存失败");
     } finally {
@@ -160,6 +166,7 @@ export default function AdminMaterialEditPage() {
           <Link href={`/materials/${material.slug || material.id}`} className="text-sm text-[#6f8f7e]">前台预览</Link>
         </div>
         <h1 className="mt-4 text-3xl font-semibold">编辑资料</h1>
+        {uploadSuccess ? <p role="status" className="mt-4 text-sm font-medium text-[#486455]">附件已上传，资料已更新。</p> : null}
         <p className="mt-3 text-sm text-[#6d746f]">修改后保存到本地 content 文件夹，前台立即读取最新内容。</p>
 
         <Section title="上传文件">
