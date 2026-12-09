@@ -614,7 +614,7 @@ function QuestionEntry() {
       </section>}
       {publicQuestions.length ? <section className="overflow-hidden rounded-3xl border border-brand-line bg-white p-5 md:p-6">
         <h2 className="text-xl font-semibold text-brand-ink">答疑区</h2>
-        <Link href={`/questions/${publicQuestions[activeQuestion]?.id}`} className="mt-4 inline-flex max-w-full items-center rounded-2xl bg-[#f1f3f5] px-5 py-4 transition-colors duration-150 hover:bg-[#e9edf0]"><h3 className="text-sm font-semibold leading-6 text-brand-ink">问：{publicQuestions[activeQuestion]?.question}</h3></Link>
+        <Link href={`/questions/${publicQuestions[activeQuestion]?.id}`} className="mt-4 inline-flex max-w-full items-center rounded-2xl bg-[#f1f3f5] px-5 py-4 transition-colors duration-150 hover:bg-[#e9edf0] active:bg-[#e9edf0] focus-visible:outline-neutral-500"><h3 className="text-sm font-semibold leading-6 text-brand-ink selection:bg-neutral-200 selection:text-brand-ink">问：{publicQuestions[activeQuestion]?.question}</h3></Link>
         {publicQuestions.length > 1 ? <div className="mt-4 flex gap-2">{publicQuestions.map((item, index) => <button key={item.id} type="button" onClick={() => setActiveQuestion(index)} aria-label={`查看第${index + 1}个问题`} className={`h-1.5 rounded-full transition-[width,background-color] duration-150 ${index === activeQuestion ? "w-8 bg-brand-red" : "w-3 bg-[#a63e47]/20"}`} />)}</div> : null}
       </section> : null}
     </div>
