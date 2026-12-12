@@ -28,6 +28,17 @@ async function paidOrders(admin: ReturnType<typeof getSupabaseAdmin>, table: Ord
   }
 }
 
+async function loginEvents(admin: ReturnType<typeof getSupabaseAdmin>, start: string, end: string) {
+  const events: { user_id: string; created_at: string }[] = [];
+  for (let offset = 0; ; offset += 500) {
+    const { data, error } = await admin.from("logins").select("user_id,created_at")
+      .gte("created_at", start).lte("created_at", end).order("id").range(offset, offset + 499);
+    if (error) throw error;
+    events.push(...data);
+    if (data.length < 500) return events;
+  }
+}
+
 export const GET = withAdmin(async (request: Request) => {
   const now = new Date();
   const today = beijingDay(now);
@@ -39,10 +50,12 @@ export const GET = withAdmin(async (request: Request) => {
   const from = exporting ? days[0] : month.start < week.start ? month : week;
   const admin = getSupabaseAdmin();
   const exclusions = getInternalOrderUserIds(admin);
-  const [visits, membership, materials] = await Promise.allSettled([
+  const [visits, membership, materials, logins, users] = await Promise.allSettled([
     admin.rpc("business_daily_visit_counts", { from_date: from.date, to_date: today.date }),
     exclusions.then((ids) => paidOrders(admin, "membership_orders", from.start, now.toISOString(), ids)),
-    exclusions.then((ids) => paidOrders(admin, "material_purchase_orders", from.start, now.toISOString(), ids))
+    exclusions.then((ids) => paidOrders(admin, "material_purchase_orders", from.start, now.toISOString(), ids)),
+    exporting ? Promise.resolve(null) : loginEvents(admin, from.start, now.toISOString()),
+    exporting ? null : admin.from("profiles").select("id", { count: "exact", head: true })
   ]);
   const visitsAvailable = visits.status === "fulfilled" && !visits.value.error;
   const counts = new Map<string, number>(visitsAvailable && visits.status === "fulfilled"
@@ -59,6 +72,10 @@ export const GET = withAdmin(async (request: Request) => {
     const dailyVisits = Array.from(counts).filter(([date]) => date >= start && date <= end);
     return {
       visitors: visitsAvailable && dailyVisits.length ? dailyVisits.reduce((sum, [, count]) => sum + count, 0) : null,
+      loggedIn: logins.status === "fulfilled" && logins.value ? new Set(logins.value.filter((event) => {
+        const date = beijingDay(new Date(event.created_at)).date;
+        return date >= start && date <= end;
+      }).map((event) => event.user_id)).size : null,
       buyers: members ? new Set(members.filter(inPeriod).map((order) => order.user_id)).size : null,
       revenueCents: orders ? orders.filter(inPeriod).reduce((sum, order) => sum + order.amount_total, 0) : null
     };
@@ -77,6 +94,7 @@ export const GET = withAdmin(async (request: Request) => {
     } });
   }
   return NextResponse.json({
+    totalUsers: users.status === "fulfilled" && !users.value?.error ? users.value?.count ?? null : null,
     today: totals(today.date, today.date),
     week: totals(week.date, today.date),
     month: totals(month.date, today.date)
