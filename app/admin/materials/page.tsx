@@ -323,26 +323,33 @@ export default function AdminMaterialsPage() {
   }
 
   // ---- 内联编辑（双击单元格直接修改） ----
-  type EditableField = "stage" | "previous" | "next";
+  const [topicChoices, setTopicChoices] = useState<string[]>([]);
+  type EditableField = "topic" | "stage" | "previous" | "next";
   const [editingCell, setEditingCell] = useState<{ slug: string; field: EditableField } | null>(null);
   const [editingValue, setEditingValue] = useState("");
   const [savingCell, setSavingCell] = useState(false);
 
   function startCellEdit(slug: string, field: EditableField, current: string) {
     if (savingCell) return;
+    if (field === "topic" && !topicChoices.length) {
+      void fetch("/api/admin/topics?view=names").then(async response => {
+        if (!response.ok) throw new Error();
+        setTopicChoices((await response.json()).topics);
+      }).catch(() => setMessage("专题列表读取失败，请重新打开选择框。"));
+    }
     setEditingCell({ slug, field });
     setEditingValue(current);
   }
 
-  async function saveCellEdit(item: Material) {
+  async function saveCellEdit(item: Material, value = editingValue) {
     if (!editingCell) return;
     const slug = item.slug || item.id;
     const field = editingCell.field;
     setSavingCell(true);
     try {
       const body: Record<string, unknown> =
-        field === "stage"
-          ? { stage: editingValue.trim() }
+        field === "stage" || field === "topic"
+          ? { [field]: value.trim() }
           : { [field]: editingValue ? [editingValue] : [] };
       const response = await fetch(`/api/admin/materials/${encodeURIComponent(slug)}`, {
         method: "PATCH",
@@ -385,13 +392,16 @@ export default function AdminMaterialsPage() {
             <select
               autoFocus
               value={editingValue}
-              onChange={(event) => setEditingValue(event.target.value)}
-              onBlur={() => void saveCellEdit(item)}
+              onChange={(event) => {
+                setEditingValue(event.target.value);
+                if (field === "topic") void saveCellEdit(item, event.target.value);
+              }}
+              onBlur={() => { if (field !== "topic") void saveCellEdit(item); else if (!savingCell) setEditingCell(null); }}
               onKeyDown={(event) => cellEditKeyDown(event, item)}
               disabled={savingCell}
               className="w-full min-w-[140px] rounded-lg border border-[#6f8f7e] bg-white px-2 py-1 text-sm outline-none"
             >
-              <option value="">（无）</option>
+              {field !== "topic" && <option value="">（无）</option>}
               {relationOptions.map((title) => (
                 <option key={title} value={title}>{title}</option>
               ))}
@@ -579,7 +589,7 @@ export default function AdminMaterialsPage() {
                         </button>
                     </td>
                     <td className="px-4 py-3 font-medium">{item.title}</td>
-                    <td className="px-4 py-3">{item.topic || item.category}</td>
+                    {renderEditableCell(item, "topic", item.topic || item.category, Array.from(new Set([item.topic || item.category, ...topicChoices].filter(Boolean))))}
                     {renderEditableCell(item, "stage", item.stage || "-")}
                     {renderEditableCell(
                       item,

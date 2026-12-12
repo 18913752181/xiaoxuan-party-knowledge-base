@@ -115,7 +115,11 @@ export async function PATCH(request: Request, { params }: { params: { slug: stri
     return NextResponse.json({ error: "请求格式不正确。" }, { status: 400 });
   }
 
-  const updates: { stage?: string; previous?: string[]; next?: string[] } = {};
+  const updates: { topic?: string; category?: string; stage?: string; previous?: string[]; next?: string[] } = {};
+  if (typeof body.topic === "string") {
+    if (!(await listTopics()).includes(body.topic)) return NextResponse.json({ error: "请选择已有专题。" }, { status: 400 });
+    updates.topic = updates.category = body.topic;
+  }
   if (typeof body.stage === "string") updates.stage = body.stage.trim();
   if (Array.isArray(body.previous)) updates.previous = body.previous.map((v: unknown) => String(v || "").trim()).filter(Boolean);
   if (Array.isArray(body.next)) updates.next = body.next.map((v: unknown) => String(v || "").trim()).filter(Boolean);

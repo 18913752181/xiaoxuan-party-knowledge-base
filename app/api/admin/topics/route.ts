@@ -31,8 +31,9 @@ async function topicPayload() {
   };
 }
 
-export const GET = withAdmin(async () => {
+export const GET = withAdmin(async (request: Request) => {
   try {
+    if (new URL(request.url).searchParams.get("view") === "names") return NextResponse.json({ topics: await listTopics() });
     return NextResponse.json(await topicPayload());
   } catch (error) {
     return NextResponse.json({ error: error instanceof Error ? error.message : "读取专题失败" }, { status: 500 });

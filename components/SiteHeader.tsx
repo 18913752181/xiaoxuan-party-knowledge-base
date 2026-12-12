@@ -57,7 +57,7 @@ export function SiteHeader() {
 
   return (
     <>
-      <header className="sticky top-0 z-40 border-b border-brand-line bg-white/92 backdrop-blur-xl">
+      <header className={`sticky top-0 z-40 border-b border-brand-line bg-white/92 backdrop-blur-xl ${pathname === "/library" ? "hidden lg:block" : ""}`}>
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-3 lg:px-8">
         <Link href="/library" className="shrink-0 text-lg font-semibold tracking-tight text-brand-ink" aria-label="小宣资料库首页">
           小宣资料库
