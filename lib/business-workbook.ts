@@ -1,14 +1,14 @@
 import JSZip from "jszip";
 import * as XLSX from "xlsx";
 
-type DayRow = { date: string; visitors: number | null; buyers: number; monthlyCents: number };
+type DayRow = { date: string; visitors: number | null; buyers: number | null; revenueCents: number | null };
 
 const main = "http://schemas.openxmlformats.org";
 const office = main + "/officeDocument/2006/relationships";
 const pkg = main + "/package/2006/relationships";
 const xml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
 const sheetName = "经营分析";
-const headings = ["日期（北京时间）", "访问浏览器数", "购买会员人数", "会员月化收入估算（元）"];
+const headings = ["日期（北京时间）", "访问浏览器数", "购买会员人数", "实际收入（元）"];
 const chartColors = ["467465", "476A9A", "A5633E"];
 
 function lineChart(rows: DayRow[], index: number, values: (number | null)[]) {
@@ -32,14 +32,14 @@ function lineChart(rows: DayRow[], index: number, values: (number | null)[]) {
 export async function businessWorkbook(rows: DayRow[]) {
   const worksheet = XLSX.utils.aoa_to_sheet([
     headings,
-    ...rows.map((row) => [row.date, row.visitors, row.buyers, row.monthlyCents / 100]),
+    ...rows.map((row) => [row.date, row.visitors, row.buyers, row.revenueCents == null ? null : row.revenueCents / 100]),
     [],
     ["访问列空白表示该日没有可核验的访问统计。"],
-    ["会员历史按导出时仍为已支付的订单重算，退款可能影响历史数值。"],
-    ["月化估算按有效付费会员最近一笔订单及套餐周期折算。"]
+    ["已支付会员订单按付款日统计，购买会员人数按账号去重。"],
+    ["实际收入为会员和资料实付金额，排除内部账号及退款订单。"]
   ]);
   worksheet["!cols"] = [{ wch: 23 }, { wch: 18 }, { wch: 18 }, { wch: 28 }];
-  for (let i = 2; i <= rows.length + 1; i++) worksheet["D" + i].z = "0.00";
+  for (let i = 2; i <= rows.length + 1; i++) { if (worksheet["D" + i]) worksheet["D" + i].z = "0.00"; }
   const workbook = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(workbook, worksheet, sheetName);
   const zip = await JSZip.loadAsync(XLSX.write(workbook, { type: "buffer", bookType: "xlsx" }));
@@ -52,7 +52,7 @@ export async function businessWorkbook(rows: DayRow[]) {
     `<Override PartName="/xl/${part}" ContentType="application/vnd.openxmlformats-officedocument.drawingml.${type}+xml"/>`;
   zip.file("xl/worksheets/sheet1.xml", sheet.replace("</worksheet>", `<drawing xmlns:r="${office}" r:id="rId1"/></worksheet>`));
   zip.file("xl/worksheets/_rels/sheet1.xml.rels", rels(rel(1, "drawing", "../drawings/drawing1.xml")));
-  const series = [rows.map((r) => r.visitors), rows.map((r) => r.buyers), rows.map((r) => r.monthlyCents / 100)];
+  const series = [rows.map((r) => r.visitors), rows.map((r) => r.buyers), rows.map((r) => r.revenueCents == null ? null : r.revenueCents / 100)];
   const anchors = series.map((values, index) => {
     const id = index + 1;
     const top = index * 18;

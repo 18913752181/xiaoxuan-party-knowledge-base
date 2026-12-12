@@ -3,10 +3,10 @@
 import Link from "next/link";
 import { useEffect, useRef, useState, type PointerEvent } from "react";
 
-type BusinessMetrics = { visitors: number | null; buyers: number | null; monthlyCents: number | null };
+type BusinessMetrics = { visitors: number | null; buyers: number | null; revenueCents: number | null };
 
 function BusinessOverview() {
-  const [metrics, setMetrics] = useState<BusinessMetrics | null>(null);
+  const [metrics, setMetrics] = useState<Record<"today" | "week" | "month", BusinessMetrics> | null>(null);
   const [loaded, setLoaded] = useState(false);
 
   useEffect(() => {
@@ -22,16 +22,27 @@ function BusinessOverview() {
   const number = (value?: number | null) => value == null
     ? loaded ? "暂无数据" : "…"
     : value.toLocaleString("zh-CN");
-  const monthly = metrics?.monthlyCents == null ? number() : (metrics.monthlyCents / 100)
-    .toLocaleString("zh-CN", { style: "currency", currency: "CNY" });
+  const periods = [["today", "今日"], ["week", "本周"], ["month", "本月"]] as const;
 
   return (
-    <section aria-label="经营分析" className="mb-3 flex flex-wrap items-baseline gap-x-4 gap-y-1 border-b border-[#e4ded2] pb-2 text-xs text-[#596b61]">
-      <h2 className="font-semibold">经营分析</h2>
-      <span title="北京时间当天，按浏览器去重">今日访问 <strong className="tabular-nums">{number(metrics?.visitors)}</strong></span>
-      <span title="北京时间当天，按成功支付会员订单的账号去重">今日购买会员 <strong className="tabular-nums">{number(metrics?.buyers)}</strong></span>
-      <span title="按有效付费会员最近一笔订单折算，年费除以12，季费除以3">会员月化收入估算 <strong className="tabular-nums">{monthly}</strong></span>
-      <a href="/api/admin/business-overview?format=xlsx" className="ml-auto font-medium underline underline-offset-2">导出 Excel</a>
+    <section aria-label="经营分析" className="mb-3 grid gap-1 border-b border-[#e4ded2] pb-2 text-xs text-[#596b61]">
+      <div className="flex items-center justify-between gap-3">
+        <h2 className="font-semibold">经营分析</h2>
+        <a href="/api/admin/business-overview?format=xlsx" className="font-medium underline underline-offset-2">导出 Excel</a>
+      </div>
+      {periods.map(([key, label]) => {
+        const row = metrics?.[key];
+        const revenue = row?.revenueCents == null ? number() : (row.revenueCents / 100)
+          .toLocaleString("zh-CN", { style: "currency", currency: "CNY" });
+        return (
+          <div key={key} className="flex flex-wrap items-baseline gap-x-4 gap-y-1 tabular-nums">
+            <strong>{label}</strong>
+            <span title="每日按浏览器去重，本周和本月累加每日人次">访问 {number(row?.visitors)}</span>
+            <span title="统计期内成功支付会员订单的账号去重">购买会员 {number(row?.buyers)}</span>
+            <span title="按付款时间统计会员和资料实付金额，排除内部账号及退款订单">实际收入 {revenue}</span>
+          </div>
+        );
+      })}
     </section>
   );
 }
