@@ -11,13 +11,14 @@ type Order = { user_id: string; paid_at: string; amount_total: number; email?: s
 type OrderTable = "membership_orders" | "material_purchase_orders";
 const dayMs = 86400000;
 
-async function paidOrders(admin: ReturnType<typeof getSupabaseAdmin>, table: OrderTable, start: string, end: string, excluded: Set<string>) {
+async function paidOrders(admin: ReturnType<typeof getSupabaseAdmin>, table: OrderTable, start: string | null, end: string, excluded: Set<string>) {
   const columns = "out_trade_no,user_id,paid_at,amount_total" + (table === "membership_orders" ? ",email" : "");
   const orders: Order[] = [];
   let cursor = "";
   for (;;) {
     let query = admin.from(table).select(columns).eq("status", "paid")
-      .gte("paid_at", start).lte("paid_at", end).order("out_trade_no").limit(500);
+      .lte("paid_at", end).order("out_trade_no").limit(500);
+    if (start) query = query.gte("paid_at", start);
     if (cursor) query = query.gt("out_trade_no", cursor);
     const { data, error } = await query;
     if (error) throw error;
@@ -52,8 +53,8 @@ export const GET = withAdmin(async (request: Request) => {
   const exclusions = getInternalOrderUserIds(admin);
   const [visits, membership, materials, logins, users] = await Promise.allSettled([
     admin.rpc("business_daily_visit_counts", { from_date: from.date, to_date: today.date }),
-    exclusions.then((ids) => paidOrders(admin, "membership_orders", from.start, now.toISOString(), ids)),
-    exclusions.then((ids) => paidOrders(admin, "material_purchase_orders", from.start, now.toISOString(), ids)),
+    exclusions.then((ids) => paidOrders(admin, "membership_orders", exporting ? from.start : null, now.toISOString(), ids)),
+    exclusions.then((ids) => paidOrders(admin, "material_purchase_orders", exporting ? from.start : null, now.toISOString(), ids)),
     exporting ? Promise.resolve(null) : loginEvents(admin, from.start, now.toISOString()),
     exporting ? null : admin.from("profiles").select("id", { count: "exact", head: true })
   ]);
@@ -94,6 +95,7 @@ export const GET = withAdmin(async (request: Request) => {
     } });
   }
   return NextResponse.json({
+    totalRevenueCents: orders ? orders.reduce((sum, order) => sum + order.amount_total, 0) : null,
     totalUsers: users.status === "fulfilled" && !users.value?.error ? users.value?.count ?? null : null,
     today: totals(today.date, today.date),
     week: totals(week.date, today.date),

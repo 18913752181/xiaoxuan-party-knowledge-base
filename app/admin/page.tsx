@@ -6,7 +6,7 @@ import { useEffect, useRef, useState, type PointerEvent } from "react";
 type BusinessMetrics = { visitors: number | null; loggedIn: number | null; buyers: number | null; revenueCents: number | null };
 
 function BusinessOverview() {
-  const [metrics, setMetrics] = useState<(Record<"today" | "week" | "month", BusinessMetrics> & { totalUsers: number | null }) | null>(null);
+  const [metrics, setMetrics] = useState<(Record<"today" | "week" | "month", BusinessMetrics> & { totalUsers: number | null; totalRevenueCents: number | null }) | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [refresh, setRefresh] = useState(0);
 
@@ -23,22 +23,26 @@ function BusinessOverview() {
   const number = (value?: number | null) => value == null
     ? loaded ? "暂无数据" : "…"
     : value.toLocaleString("zh-CN");
+  const money = (cents?: number | null) => cents == null ? number() : (cents / 100)
+    .toLocaleString("zh-CN", { style: "currency", currency: "CNY" });
   const periods = [["today", "今日"], ["week", "本周"], ["month", "本月"]] as const;
 
   return (
     <section aria-label="经营分析" className="mb-3 grid gap-1 border-b border-[#e4ded2] pb-2 text-xs text-[#596b61]">
       <div className="flex items-center justify-between gap-3">
-        <h2 className="font-semibold">经营分析</h2>
+        <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1 tabular-nums">
+          <h2 className="font-semibold">经营分析</h2>
+          <span>上线以来总用户数 <strong>{number(metrics?.totalUsers)}</strong></span>
+          <span>总收入 <strong>{money(metrics?.totalRevenueCents)}</strong></span>
+        </div>
         <div className="flex gap-3">
           <button type="button" onClick={() => { setLoaded(false); setRefresh((value) => value + 1); }} className="underline underline-offset-2">{loaded ? "刷新数据" : "读取中…"}</button>
           <a href="/api/admin/business-overview?format=xlsx" className="font-medium underline underline-offset-2">导出 Excel</a>
         </div>
       </div>
-      <p className="tabular-nums">上线以来总用户数 <strong>{number(metrics?.totalUsers)}</strong></p>
       {periods.map(([key, label]) => {
         const row = metrics?.[key];
-        const revenue = row?.revenueCents == null ? number() : (row.revenueCents / 100)
-          .toLocaleString("zh-CN", { style: "currency", currency: "CNY" });
+        const revenue = money(row?.revenueCents);
         return (
           <div key={key} className="flex flex-wrap items-baseline gap-x-4 gap-y-1 tabular-nums">
             <strong>{label}</strong>
