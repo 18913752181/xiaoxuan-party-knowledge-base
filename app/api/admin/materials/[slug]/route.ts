@@ -53,6 +53,7 @@ export async function PUT(request: Request, { params }: { params: { slug: string
   const file = formData.get("file");
   const isVip = formData.get("isVip");
   const payload = {
+    folderPath: formData.has("folderPath") ? String(formData.get("folderPath") || "") : undefined,
     title: String(formData.get("title") || "").trim(),
     topic: String(formData.get("topic") || "").trim(),
     category: String(formData.get("category") || "").trim(),

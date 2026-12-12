@@ -276,7 +276,7 @@ const normalizeList = (value: unknown) => {
     .filter(Boolean);
 };
 
-const normalizeFolderPath = (value: unknown) =>
+export const normalizeFolderPath = (value: unknown) =>
   String(value || "")
     .replace(/\\/g, "/")
     .split("/")

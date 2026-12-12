@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
-import { contentUnitToMaterial, contentUnitToMaterialSummary, listContentUnits, updateContentUnitMeta, updateContentUnitOrder } from "@/lib/content-units";
+import { normalizeFolderPath, contentUnitToMaterial, contentUnitToMaterialSummary, listContentUnits, updateContentUnitMeta, updateContentUnitOrder } from "@/lib/content-units";
 import { requireAdmin, withAuthCookies } from "@/lib/admin-auth";
 
 export const runtime = "nodejs";
@@ -35,7 +35,8 @@ export async function PATCH(request: Request) {
   if (!check.ok) return check.response;
 
   const body = await request.json().catch(() => null);
-  if (typeof body?.memberOnly !== "boolean" || !Array.isArray(body.slugs) ||
+  const moving = typeof body?.folderPath === "string";
+  if ((!moving && typeof body?.memberOnly !== "boolean") || !Array.isArray(body.slugs) ||
       !body.slugs.length || body.slugs.some((slug: unknown) => typeof slug !== "string" || !slug.trim())) {
     return withAuthCookies(check.session, NextResponse.json({ error: "请选择资料并指定会员分类。" }, { status: 400 }));
   }
@@ -44,7 +45,7 @@ export async function PATCH(request: Request) {
   const updatedSlugs: string[] = [];
   for (const slug of slugs) {
     try {
-      if (await updateContentUnitMeta(slug, { isVip: body.memberOnly })) updatedSlugs.push(slug);
+      if (await updateContentUnitMeta(slug, moving ? { folderPath: normalizeFolderPath(body.folderPath) } : { isVip: body.memberOnly })) updatedSlugs.push(slug);
     } catch (error) {
       console.error("Failed to update material classification", slug, error);
     }

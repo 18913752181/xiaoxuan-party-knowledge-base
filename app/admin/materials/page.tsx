@@ -47,6 +47,9 @@ export default function AdminMaterialsPage() {
   const [movingSlug, setMovingSlug] = useState("");
   const [draggingSlug, setDraggingSlug] = useState("");
   const [savingOrder, setSavingOrder] = useState(false);
+  const [destination, setDestination] = useState("");
+  const [folder, setFolder] = useState<string | null>(null);
+  const folders = Array.from(new Set(materials.flatMap(item => (item.folderPath || "").split("/").map((_, i, parts) => parts.slice(0,i+1).join("/")).filter(Boolean)))).sort();
   const [keyword, setKeyword] = useState("");
   const [topic, setTopic] = useState("全部分类");
   const dragInProgressRef = useRef(false);
@@ -73,9 +76,9 @@ export default function AdminMaterialsPage() {
         .filter(Boolean)
         .join(" ")
         .toLowerCase();
-      return (topic === "全部分类" || itemTopic === topic) && (!query || searchable.includes(query));
+      return (folder === null || (item.folderPath || "") === folder || (folder !== "" && item.folderPath?.startsWith(folder + "/"))) && (topic === "全部分类" || itemTopic === topic) && (!query || searchable.includes(query));
     });
-  }, [keyword, materials, topic]);
+  }, [keyword, materials, topic, folder]);
 
   const movingIndex = filteredMaterials.findIndex((item) => (item.slug || item.id) === movingSlug);
   const movingMaterial = filteredMaterials[movingIndex];
@@ -207,27 +210,41 @@ export default function AdminMaterialsPage() {
     );
   }
 
-  async function updateMembership(memberOnly: boolean) {
-    if (!selectedSlugs.length || bulkUpdating || bulkDeleting) return;
+  async function updateMembership(memberOnly?: boolean, rename = false) {
+    if ((!rename && !selectedSlugs.length) || bulkUpdating || bulkDeleting) return;
     setBulkUpdating(true);
     setMessage("");
-    const slugs = [...selectedSlugs];
+    const source = folder || "";
+    const target = destination.trim().split("/").map(part => part.trim()).filter(Boolean).join("/");
+    const rows = rename ? materials.filter(row => row.folderPath === source || row.folderPath?.startsWith(source + "/")) : materials.filter(row => selectedSlugs.includes(row.slug || row.id));
+    const groups = new Map<string, string[]>();
+    let count = 0;
     try {
+      if (memberOnly === undefined && (target.includes("\\") || target.split("/").some(part => part === "." || part === "..") || (rename && (!target || target.startsWith(source + "/"))))) throw new Error("请输入有效的目标路径。");
+      for (const row of rows) {
+        const path = rename ? target + (row.folderPath || "").slice(source.length) : target;
+        const slugs = groups.get(path) || [];
+        slugs.push(row.slug || row.id);
+        groups.set(path, slugs);
+      }
+      for (const [path, slugs] of Array.from(groups)) {
       const response = await fetch("/api/admin/materials", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ slugs, memberOnly })
+        body: JSON.stringify(memberOnly === undefined ? { slugs, folderPath: path } : { slugs, memberOnly })
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "批量修改失败，请稍后重试。");
 
       const updated = new Set<string>(data.updatedSlugs);
       setMaterials((current) => current.map((item) =>
-        updated.has(item.slug || item.id) ? { ...item, member_only: memberOnly, isVip: memberOnly } : item
+        updated.has(item.slug || item.id) ? (memberOnly === undefined ? { ...item, folderPath: path } : { ...item, member_only: memberOnly, isVip: memberOnly }) : item
       ));
       setSelectedSlugs((current) => current.filter((slug) => !updated.has(slug)));
-      const failed = slugs.length - updated.size;
-      setMessage(`已将 ${updated.size} 份资料设为${memberOnly ? "会员资料" : "普通资料"}。${failed ? `${failed} 份未更新，仍保留选中，请刷新列表或重试。` : ""}`);
+      count += updated.size;
+      }
+      if (rename && count === rows.length) setFolder(target);
+      setMessage(`已更新 ${count}/${rows.length} 份资料。`);
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "批量修改失败，请稍后重试。");
     } finally {
@@ -453,6 +470,16 @@ export default function AdminMaterialsPage() {
                 清除筛选
               </button>
             ) : null}
+          </div>
+          <div className="mt-3 flex flex-wrap items-center gap-3 text-sm">
+            <select aria-label="筛选文件夹" value={folder === null ? "*" : "/" + folder} onChange={e => { setFolder(e.target.value === "*" ? null : e.target.value.slice(1)); setSelectedSlugs([]); }}>
+              <option value="*">全部文件夹</option><option value="/">根目录</option>
+              {folders.map(f => <option key={f} value={"/" + f}>{f}</option>)}
+            </select>
+            <input aria-label="目标文件夹" className="rounded border px-2 py-2" list="move-folders" placeholder="目标路径，可输入新文件夹" value={destination} onChange={e => setDestination(e.target.value)} />
+            <datalist id="move-folders">{folders.map(f => <option key={f} value={f} />)}</datalist>
+            <button disabled={!selectedSlugs.length || bulkUpdating || bulkDeleting} onClick={() => updateMembership()}>移动所选至{destination.trim() || "根目录"}</button>
+            {folder && <button disabled={!destination.trim() || bulkUpdating || bulkDeleting} onClick={() => updateMembership(undefined, true)}>将此文件夹改为目标路径</button>}
           </div>
         </section>
 

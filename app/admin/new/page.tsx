@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import Link from "next/link";
 import { Section } from "@/components/admin/MaterialEditSection";
@@ -115,6 +115,30 @@ function formatSize(bytes: number) {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
   return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+}
+
+function saveMaterial(body: FormData, report: (message: string) => void): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const req = new XMLHttpRequest();
+    req.open("POST", "/api/admin/generate");
+    req.timeout = 120000;
+    req.upload.onprogress = e => {
+      if (e.lengthComputable && e.total) report(`正在发送 ${Math.floor(e.loaded * 100 / e.total)}%`);
+    };
+    req.upload.onload = () => report("文件已发送，等待后台确认保存");
+    req.onerror = () => reject(new Error("连接中断，请在资料列表核对保存结果。"));
+    req.ontimeout = () => reject(new Error("两分钟内未收到确认，请在资料列表核对保存结果。"));
+    req.onload = () => {
+      try {
+        const result = JSON.parse(req.responseText);
+        if (req.status < 200 || req.status >= 300) throw new Error(result.error || "保存失败");
+        resolve();
+      } catch (error) {
+        reject(error instanceof SyntaxError ? new Error("后台响应异常，请核对保存结果。") : error);
+      }
+    };
+    req.send(body);
+  });
 }
 
 export default function AdminNewPage({ searchParams }: { searchParams: { draft?: string } }) {
@@ -267,9 +291,7 @@ function NewMaterialForm({ draftId }: { draftId: string }) {
         body.set("productionRevision", String(draft.revision));
         body.set("isVip", String(isVip));
         if (files[0]) body.set("file", files[0].file);
-        const response = await fetch("/api/admin/generate", { method: "POST", body });
-        const result = await response.json();
-        if (!response.ok) throw Error(result.error || "上传失败");
+        await saveMaterial(body, setStatus);
         setSubmitted(true);
         setStatus("");
         setUploadSuccess("已上传，可在资料列表查看。");
@@ -303,9 +325,7 @@ function NewMaterialForm({ draftId }: { draftId: string }) {
         body.append("seoKeywords", "");
         body.append("folderPath", folderPathFromRelativePath(item.relativePath));
         body.append("file", file);
-        const response = await fetch("/api/admin/generate", { method: "POST", body });
-        const data = await response.json();
-        if (!response.ok) throw new Error(data.error || "保存失败");
+        await saveMaterial(body, message => setStatus(`${index + 1}/${files.length} ${item.relativePath}：${message}`));
         results.push(`✓ ${item.relativePath}`);
       } catch (error) {
         failed.push(`${item.relativePath}：${error instanceof Error ? error.message : "保存失败"}`);
@@ -323,7 +343,7 @@ function NewMaterialForm({ draftId }: { draftId: string }) {
       setUploadSuccess(`已成功上传 ${results.length} 份资料。`);
       window.requestAnimationFrame(() => window.scrollTo({ top: 0 }));
     } else {
-      setStatus(`已上传 ${results.length} 份，${failed.length} 份失败；失败项未创建，可修正后重新选择上传。`);
+      setStatus(`已上传 ${results.length} 份，${failed.length} 份未确认成功，请查看下方提示。`);
     }
     setLoading(false);
   }

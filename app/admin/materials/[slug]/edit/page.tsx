@@ -64,6 +64,7 @@ export default function AdminMaterialEditPage() {
         setIsVip(Boolean(row.member_only));
         setForm({
           title: row.title || titleFromFileName(row.file_name),
+          folderPath: row.folderPath || "",
           topic: row.topic || row.category || "",
           category: row.topic || row.category || "",
           stage: row.stage || "",
@@ -191,6 +192,7 @@ export default function AdminMaterialEditPage() {
           <div className="grid gap-4 md:grid-cols-2">
             <Input label="标题" value={form.title || ""} onChange={(value) => setField("title", value)} />
             <Select label="所属专题" value={form.topic || ""} options={topicOptions} onChange={(value) => setField("topic", value)} />
+            <Input label="所属文件夹（用 / 分隔层级，留空移到根目录）" value={form.folderPath || ""} onChange={value => setField("folderPath", value)} />
             <Input label="所属阶段" value={form.stage || ""} onChange={(value) => setField("stage", value)} />
             <Select label="状态" value={form.status || "published"} options={statusOptions.map((item) => item.value)} labels={Object.fromEntries(statusOptions.map((item) => [item.value, item.label]))} onChange={(value) => setField("status", value)} />
           </div>
