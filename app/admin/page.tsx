@@ -3,12 +3,11 @@
 import Link from "next/link";
 import { useEffect, useRef, useState, type PointerEvent } from "react";
 
-type BusinessMetrics = { visitors: number | null; loggedIn: number | null; buyers: number | null; revenueCents: number | null };
+type BusinessMetrics = { loggedIn: number | null; buyers: number | null; revenueCents: number | null };
 
 function BusinessOverview() {
   const [metrics, setMetrics] = useState<(Record<"today" | "week" | "month", BusinessMetrics> & { totalUsers: number | null; totalRevenueCents: number | null }) | null>(null);
   const [loaded, setLoaded] = useState(false);
-  const [refresh, setRefresh] = useState(0);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -18,7 +17,7 @@ function BusinessOverview() {
       .catch(() => {})
       .finally(() => { if (!controller.signal.aborted) setLoaded(true); });
     return () => controller.abort();
-  }, [refresh]);
+  }, []);
 
   const number = (value?: number | null) => value == null
     ? loaded ? "暂无数据" : "…"
@@ -35,10 +34,7 @@ function BusinessOverview() {
           <span>上线以来总用户数 <strong>{number(metrics?.totalUsers)}</strong></span>
           <span>总收入 <strong>{money(metrics?.totalRevenueCents)}</strong></span>
         </div>
-        <div className="flex gap-3">
-          <button type="button" onClick={() => { setLoaded(false); setRefresh((value) => value + 1); }} className="underline underline-offset-2">{loaded ? "刷新数据" : "读取中…"}</button>
-          <a href="/api/admin/business-overview?format=xlsx" className="font-medium underline underline-offset-2">导出 Excel</a>
-        </div>
+        <a href="/api/admin/business-overview?format=xlsx" className="font-medium underline underline-offset-2">导出 Excel</a>
       </div>
       {periods.map(([key, label]) => {
         const row = metrics?.[key];
@@ -46,7 +42,6 @@ function BusinessOverview() {
         return (
           <div key={key} className="flex flex-wrap items-baseline gap-x-4 gap-y-1 tabular-nums">
             <strong>{label}</strong>
-            <span title="每日按浏览器去重，本周和本月累加每日人次">浏览访问 {number(row?.visitors)}</span>
             <span title="统计期内有登录记录的账号去重">登录用户 {number(row?.loggedIn)}</span>
             <span title="统计期内成功支付会员订单的账号去重">购买会员 {number(row?.buyers)}</span>
             <span title="按付款时间统计会员和资料实付金额，排除内部账号及退款订单">实际收入 {revenue}</span>
@@ -125,23 +120,42 @@ const links = [
 export default function AdminPage() {
   const [items, setItems] = useState(links);
   const [sorting, setSorting] = useState(false);
+  const [savingOrder, setSavingOrder] = useState(false);
+  const [orderError, setOrderError] = useState("");
   const [target, setTarget] = useState("");
   const drag = useRef<{ source: string; pointer: number; x: number; y: number; frame: number } | null>(null);
 
   useEffect(() => {
-    try {
-      const saved: unknown = JSON.parse(localStorage.getItem(orderKey) || "[]");
-      if (Array.isArray(saved)) {
+    if (sorting) return;
+    let controller: AbortController | undefined;
+    async function readOrder() {
+      controller?.abort();
+      const request = new AbortController();
+      controller = request;
+      try {
+        const response = await fetch("/api/admin/home-order", { cache: "no-store", signal: request.signal });
+        if (!response.ok) return;
+        const { order } = await response.json();
+        if (request.signal.aborted) return;
+        const saved: unknown = order ?? JSON.parse(localStorage.getItem(orderKey) || "[]");
+        if (!Array.isArray(saved)) return;
         const byHref = new Map(links.map((item) => [item.href, item]));
         const ordered = Array.from(new Set(saved)).flatMap((href) => {
           const item = byHref.get(href);
           return item ? [item] : [];
         });
         setItems([...ordered, ...links.filter((item) => !ordered.includes(item))]);
-      }
-    } catch {}
-    return () => { if (drag.current) cancelAnimationFrame(drag.current.frame); };
-  }, []);
+      } catch {}
+    }
+    void readOrder();
+    window.addEventListener("focus", readOrder);
+    return () => {
+      controller?.abort();
+      window.removeEventListener("focus", readOrder);
+    };
+  }, [sorting]);
+
+  useEffect(() => () => { if (drag.current) cancelAnimationFrame(drag.current.frame); }, []);
 
   function move(source: string, destination: string) {
     setItems((current) => {
@@ -160,7 +174,7 @@ export default function AdminPage() {
   }
 
   function startDrag(event: PointerEvent<HTMLButtonElement>, source: string) {
-    if (event.button !== 0 || drag.current) return;
+    if (event.button !== 0 || savingOrder || drag.current) return;
     event.currentTarget.setPointerCapture(event.pointerId);
     const current = { source, pointer: event.pointerId, x: event.clientX, y: event.clientY, frame: 0 };
     drag.current = current;
@@ -183,11 +197,26 @@ export default function AdminPage() {
     if (dropped) move(current.source, targetAt(event.clientX, event.clientY));
   }
 
-  function toggleSorting() {
-    if (sorting) {
-      try { localStorage.setItem(orderKey, JSON.stringify(items.map((item) => item.href))); } catch {}
+  async function toggleSorting() {
+    setOrderError("");
+    if (!sorting) {
+      setSorting(true);
+      return;
     }
-    setSorting(!sorting);
+    setSavingOrder(true);
+    try {
+      const response = await fetch("/api/admin/home-order", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ order: items.map((item) => item.href) })
+      });
+      if (!response.ok) throw new Error("排序保存失败，请重试");
+      setSorting(false);
+    } catch {
+      setOrderError("排序保存失败，请重试");
+    } finally {
+      setSavingOrder(false);
+    }
   }
 
   return (
@@ -196,10 +225,11 @@ export default function AdminPage() {
         <BusinessOverview />
         <div className="flex items-center justify-between gap-4">
           <p className="text-sm font-medium text-[#6f8f7e]">后台管理</p>
-          <button type="button" aria-pressed={sorting} onClick={toggleSorting} className="min-h-11 rounded-full border border-[#ddd5c8] bg-white px-5 text-sm font-medium text-[#465c50]">
-            {sorting ? "完成" : "排序"}
+          <button type="button" aria-pressed={sorting} disabled={savingOrder} onClick={toggleSorting} className="min-h-11 rounded-full border border-[#ddd5c8] bg-white px-5 text-sm font-medium text-[#465c50]">
+            {savingOrder ? "保存中…" : sorting ? "完成" : "排序"}
           </button>
         </div>
+        {orderError ? <p role="alert" className="mt-2 text-sm text-red-700">{orderError}</p> : null}
         <h1 className="mt-3 text-3xl font-semibold tracking-tight">资料管理中心</h1>
         <div className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {items.map((item, index) => sorting ? (
@@ -219,7 +249,7 @@ export default function AdminPage() {
                 onPointerCancel={(event) => endDrag(event, false)}
                 onLostPointerCapture={(event) => endDrag(event, false)}
                 onKeyDown={(event) => {
-                  if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
+                  if (savingOrder || (event.key !== "ArrowUp" && event.key !== "ArrowDown")) return;
                   event.preventDefault();
                   const adjacent = items[index + (event.key === "ArrowUp" ? -1 : 1)];
                   if (adjacent) move(item.href, adjacent.href);
