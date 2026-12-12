@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { AppShell } from "@/components/AppShell";
 import { SiteFooter } from "@/components/SiteFooter";
 import { SiteHeader } from "@/components/SiteHeader";
+import { SiteVisit } from "@/components/SiteVisit";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -27,6 +28,7 @@ export default function RootLayout({
     <html lang="zh-CN">
       <body className="min-h-screen font-sans antialiased">
         <AppShell>
+          <SiteVisit />
           <SiteHeader />
           <main>{children}</main>
           <SiteFooter />

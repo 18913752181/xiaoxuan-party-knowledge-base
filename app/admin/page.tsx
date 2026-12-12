@@ -3,6 +3,39 @@
 import Link from "next/link";
 import { useEffect, useRef, useState, type PointerEvent } from "react";
 
+type BusinessMetrics = { visitors: number | null; buyers: number | null; monthlyCents: number | null };
+
+function BusinessOverview() {
+  const [metrics, setMetrics] = useState<BusinessMetrics | null>(null);
+  const [loaded, setLoaded] = useState(false);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch("/api/admin/business-overview", { signal: controller.signal, cache: "no-store" })
+      .then((response) => response.ok ? response.json() : null)
+      .then((data) => { if (!controller.signal.aborted) setMetrics(data); })
+      .catch(() => {})
+      .finally(() => { if (!controller.signal.aborted) setLoaded(true); });
+    return () => controller.abort();
+  }, []);
+
+  const number = (value?: number | null) => value == null
+    ? loaded ? "暂无数据" : "…"
+    : value.toLocaleString("zh-CN");
+  const monthly = metrics?.monthlyCents == null ? number() : (metrics.monthlyCents / 100)
+    .toLocaleString("zh-CN", { style: "currency", currency: "CNY" });
+
+  return (
+    <section aria-label="经营分析" className="mb-3 flex flex-wrap items-baseline gap-x-4 gap-y-1 border-b border-[#e4ded2] pb-2 text-xs text-[#596b61]">
+      <h2 className="font-semibold">经营分析</h2>
+      <span title="北京时间当天，按浏览器去重">今日访问 <strong className="tabular-nums">{number(metrics?.visitors)}</strong></span>
+      <span title="北京时间当天，按成功支付会员订单的账号去重">今日购买会员 <strong className="tabular-nums">{number(metrics?.buyers)}</strong></span>
+      <span title="按有效付费会员最近一笔订单折算，年费除以12，季费除以3">会员月化收入估算 <strong className="tabular-nums">{monthly}</strong></span>
+      <a href="/api/admin/business-overview?format=xlsx" className="ml-auto font-medium underline underline-offset-2">导出 Excel</a>
+    </section>
+  );
+}
+
 const orderKey = "xiaoxuan.admin.home.order";
 
 const links = [
@@ -139,6 +172,7 @@ export default function AdminPage() {
   return (
     <main className="min-h-screen bg-[#f7f4ed] px-6 py-12 text-[#2f3732]">
       <div className="mx-auto max-w-5xl">
+        <BusinessOverview />
         <div className="flex items-center justify-between gap-4">
           <p className="text-sm font-medium text-[#6f8f7e]">后台管理</p>
           <button type="button" aria-pressed={sorting} onClick={toggleSorting} className="min-h-11 rounded-full border border-[#ddd5c8] bg-white px-5 text-sm font-medium text-[#465c50]">
