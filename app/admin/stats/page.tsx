@@ -6,6 +6,8 @@ import { useCallback, useEffect, useState } from "react";
 type Stats = {
   range: { from: string; to: string };
   tiles: {
+    revenueTotal: number;
+    revenueToday: number;
     totalUsers: number | null;
     monthlyActiveUsers: number | null;
     downloadsTotal: number;
@@ -103,8 +105,10 @@ export default function AdminStatsPage() {
     }
   }, [from, to]);
 
-  const tiles = stats
+  const tiles: Array<{ label: string; value: string | number; hint?: string }> = stats
     ? [
+        { label: "总收入（净）", value: formatYuan(stats.tiles.revenueTotal), hint: "实际收入基数 ¥697.00（含今日净增），此后自动累计" },
+        { label: "今日收入（净）", value: formatYuan(stats.tiles.revenueToday), hint: "今日收款 − 今日退款" },
         { label: "累计下载次数", value: stats.tiles.downloadsTotal },
         { label: "今日下载次数", value: stats.tiles.downloadsToday },
         { label: "累计收藏次数", value: stats.tiles.favoritesTotal },
@@ -162,6 +166,7 @@ export default function AdminStatsPage() {
                 <div key={tile.label} className="rounded-2xl border border-[#e4ded2] bg-white p-5 shadow-sm">
                   <p className="text-sm text-[#717b75]">{tile.label}</p>
                   <p className="mt-2 text-3xl font-semibold">{tile.value}</p>
+                  {tile.hint ? <p className="mt-1 text-xs text-[#9aa39e]">{tile.hint}</p> : null}
                 </div>
               ))}
             </div>

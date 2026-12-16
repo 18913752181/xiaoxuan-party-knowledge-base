@@ -86,12 +86,13 @@ export async function GET(request: Request) {
   const fromISO = parseDateParam(url.searchParams.get("from"), shanghaiDayStart(-29));
   const toISO = parseDateParam(url.searchParams.get("to"), shanghaiDayStart(0)).replace("T00:00:00", "T23:59:59");
 
-  const [downloadRows, favoriteRows, loginRows, donationRows, profileRows, units, userCount, monthlyActive] = await Promise.all([
+  const [downloadRows, favoriteRows, loginRows, donationRows, profileRows, orderRows, units, userCount, monthlyActive] = await Promise.all([
     safeSelect(supabase, "downloads", "user_id,article_slug,title,created_at"),
     safeSelect(supabase, "favorites", "user_id,article_slug,title,category,created_at"),
     safeSelect(supabase, "logins", "user_id,created_at"),
     safeSelect(supabase, "donations", "user_id,amount_cents,source_slug,source_title,status,created_at"),
     safeSelect(supabase, "profiles", "id,email,member_status,member_expires_at", "created_at") as Promise<Row[]>,
+    safeSelect(supabase, "membership_orders", "amount_total,status,raw_notification,paid_at,updated_at,created_at"),
     listContentUnits().catch(() => []),
     supabase.from("profiles").select("id", { count: "exact", head: true }),
     monthlyActiveUsers(supabase).catch((error: unknown) => {
@@ -126,6 +127,49 @@ export async function GET(request: Request) {
   const membersActive = profiles.filter(
     (p) => p.member_status === "member" && p.member_expires_at && p.member_expires_at >= todayDate
   ).length;
+
+  // ---- 总收入 ----
+  // 历史订单含管理员测试付费，不做全量汇总。以老板确认的实际收入为基数：
+  // 基数 = 截至昨天的真实收入 647.50 + 今日净增 49.50（新会员 +99 − 线下退款 49.5）= 697.00，
+  // 之后的新收款/退款/赞赏在基数上自动累计。
+  const REVENUE_BASE_CENTS = 69700;
+  const REVENUE_BASE_AFTER_MS = Date.parse("2026-12-16T15:59:59.999Z"); // 北京时间 2026-12-16 24:00
+  const refundCentsOf = (row: Row) => {
+    const raw = (row.raw_notification || {}) as Record<string, unknown>;
+    const manual = Number(raw.refund_amount_cents);
+    if (Number.isFinite(manual) && manual > 0) return manual;
+    const wxAmount = raw.amount as { refund?: number } | undefined;
+    const wxRefund = Number(wxAmount?.refund);
+    if (Number.isFinite(wxRefund) && wxRefund > 0) return wxRefund;
+    return Number(row.amount_total || 0); // 无备注的退款单按整单退款计
+  };
+  const timeMs = (row: Row, key: string) => {
+    const ms = Date.parse(String(row[key] || row.created_at || ""));
+    return Number.isFinite(ms) ? ms : 0;
+  };
+  const membershipRevenue = orderRows
+    .filter((row) => row.status === "paid" && timeMs(row, "paid_at") > REVENUE_BASE_AFTER_MS)
+    .reduce((sum, row) => sum + Number(row.amount_total || 0), 0);
+  const refundTotal = orderRows
+    .filter((row) => row.status === "refunded" && timeMs(row, "updated_at") > REVENUE_BASE_AFTER_MS)
+    .reduce((sum, row) => sum + refundCentsOf(row), 0);
+  const donationRevenue = donationRows
+    .filter((row) => row.status === "paid" && timeMs(row, "created_at") > REVENUE_BASE_AFTER_MS)
+    .reduce((sum, row) => sum + Number(row.amount_cents || 0), 0);
+  const revenueTotal = REVENUE_BASE_CENTS + membershipRevenue + donationRevenue - refundTotal;
+
+  // 今日收入（净）= 今日会员收款 + 今日赞赏 − 今日退款，按北京时间自然日计算。
+  const todayStartMs = Date.parse(todayStart);
+  const membershipToday = orderRows
+    .filter((row) => row.status === "paid" && timeMs(row, "paid_at") >= todayStartMs)
+    .reduce((sum, row) => sum + Number(row.amount_total || 0), 0);
+  const refundToday = orderRows
+    .filter((row) => row.status === "refunded" && timeMs(row, "updated_at") >= todayStartMs)
+    .reduce((sum, row) => sum + refundCentsOf(row), 0);
+  const donationToday = donationRows
+    .filter((row) => row.status === "paid" && timeMs(row, "created_at") >= todayStartMs)
+    .reduce((sum, row) => sum + Number(row.amount_cents || 0), 0);
+  const revenueToday = membershipToday + donationToday - refundToday;
 
   // ---- 明细（按时间范围） ----
   const downloadDetails = downloadRows.filter(inRange).slice(0, 200).map((row) => ({
@@ -190,6 +234,8 @@ export async function GET(request: Request) {
   return withAuthCookies(check.session, NextResponse.json({
     range: { from: fromISO.slice(0, 10), to: toISO.slice(0, 10) },
     tiles: {
+      revenueTotal,
+      revenueToday,
       totalUsers: userCount.count,
       monthlyActiveUsers: monthlyActive,
       downloadsTotal,
