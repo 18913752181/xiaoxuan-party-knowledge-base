@@ -51,12 +51,14 @@ export const GET = withAdmin(async (request: Request) => {
   const from = exporting ? days[0] : month.start < week.start ? month : week;
   const admin = getSupabaseAdmin();
   const exclusions = getInternalOrderUserIds(admin);
-  const [visits, membership, materials, logins, users] = await Promise.allSettled([
+  const [visits, membership, materials, logins, users, refunded] = await Promise.allSettled([
     admin.rpc("business_daily_visit_counts", { from_date: from.date, to_date: today.date }),
     exclusions.then((ids) => paidOrders(admin, "membership_orders", exporting ? from.start : null, now.toISOString(), ids)),
     exclusions.then((ids) => paidOrders(admin, "material_purchase_orders", exporting ? from.start : null, now.toISOString(), ids)),
     exporting ? Promise.resolve(null) : loginEvents(admin, from.start, now.toISOString()),
-    exporting ? null : admin.from("profiles").select("id", { count: "exact", head: true })
+    exporting ? null : admin.from("profiles").select("id", { count: "exact", head: true }),
+    exporting ? Promise.resolve(null) : admin.from("membership_orders")
+      .select("amount_total,updated_at,raw_notification").eq("status", "refunded")
   ]);
   const visitsAvailable = visits.status === "fulfilled" && !visits.value.error;
   const counts = new Map<string, number>(visitsAvailable && visits.status === "fulfilled"
@@ -82,6 +84,26 @@ export const GET = withAdmin(async (request: Request) => {
     };
   }
 
+  // ---- 退款修正（仅总收入与今日收入，周/月口径保持不变）----
+  // 已退款订单不在 paid 求和内。部分退款（如线下退一半）只退了部分金额，
+  // 留存部分 amount_total − refund 仍属实际收入，加回总收入；
+  // 退款按退款发生日（updated_at）从当日收入中扣减。
+  type RefundedOrder = { amount_total: number; updated_at: string; raw_notification: Record<string, unknown> | null };
+  const refundedOrders: RefundedOrder[] = refunded.status === "fulfilled" && Array.isArray(refunded.value?.data)
+    ? refunded.value.data as RefundedOrder[] : [];
+  const refundCentsOf = (order: RefundedOrder) => {
+    const raw = order.raw_notification || {};
+    const manual = Number(raw.refund_amount_cents);
+    if (Number.isFinite(manual) && manual > 0) return Math.min(manual, order.amount_total);
+    const wxRefund = Number((raw.amount as { refund?: number } | undefined)?.refund);
+    if (Number.isFinite(wxRefund) && wxRefund > 0) return Math.min(wxRefund, order.amount_total);
+    return order.amount_total; // 无备注按整单退款
+  };
+  const keptCents = refundedOrders.reduce((sum, order) => sum + (order.amount_total - refundCentsOf(order)), 0);
+  const todayRefundCents = refundedOrders
+    .filter((order) => beijingDay(new Date(order.updated_at)).date === today.date)
+    .reduce((sum, order) => sum + refundCentsOf(order), 0);
+
   const headers = { "Cache-Control": "private, no-store" };
   if (exporting) {
     if (!visitsAvailable || !orders) {
@@ -94,10 +116,11 @@ export const GET = withAdmin(async (request: Request) => {
       "Content-Disposition": 'attachment; filename="business-' + today.date + '.xlsx"'
     } });
   }
+  const todayTotals = totals(today.date, today.date);
   return NextResponse.json({
-    totalRevenueCents: orders ? orders.reduce((sum, order) => sum + order.amount_total, 0) : null,
+    totalRevenueCents: orders ? orders.reduce((sum, order) => sum + order.amount_total, 0) + keptCents : null,
     totalUsers: users.status === "fulfilled" && !users.value?.error ? users.value?.count ?? null : null,
-    today: totals(today.date, today.date),
+    today: { ...todayTotals, revenueCents: todayTotals.revenueCents == null ? null : todayTotals.revenueCents - todayRefundCents },
     week: totals(week.date, today.date),
     month: totals(month.date, today.date)
   }, { headers });
