@@ -6,8 +6,6 @@ import { useCallback, useEffect, useState } from "react";
 type Stats = {
   range: { from: string; to: string };
   tiles: {
-    revenueTotal: number;
-    revenueToday: number;
     totalUsers: number | null;
     monthlyActiveUsers: number | null;
     downloadsTotal: number;
@@ -107,8 +105,6 @@ export default function AdminStatsPage() {
 
   const tiles: Array<{ label: string; value: string | number; hint?: string }> = stats
     ? [
-        { label: "总收入（净）", value: formatYuan(stats.tiles.revenueTotal), hint: "实际收入基数 ¥697.00（含今日净增），此后自动累计" },
-        { label: "今日收入（净）", value: formatYuan(stats.tiles.revenueToday), hint: "今日收款 − 今日退款" },
         { label: "累计下载次数", value: stats.tiles.downloadsTotal },
         { label: "今日下载次数", value: stats.tiles.downloadsToday },
         { label: "累计收藏次数", value: stats.tiles.favoritesTotal },
