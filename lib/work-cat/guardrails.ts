@@ -14,6 +14,8 @@ const MESSAGE_TO_XIAOXUAN_PATTERNS = [
   /提醒.*小宣|留(个)?言|传(个)?话|回来.*回复|让(她|社长).*回复|转告/
 ];
 const RESOURCE_PATTERNS = [/模板|资料|材料.*哪里|有没有.*(记录|表|范文)|想找|下载/];
+const LIBRARY_PURCHASE_PATTERN = /(?:怎么|如何|在哪|哪里)?(?:购买|买|开通).{0,8}(?:资料库|资料库会员)|(?:资料库|资料库会员).{0,8}(?:怎么|如何)?(?:购买|买|开通)/;
+const LIBRARY_ENTRY_PATTERN = /^(?:请问|想问一下)?(?:小宣|喵喵)?(?:资料库|资料|网站|官网)(?:在(?:哪|哪里|哪儿)|(?:的)?(?:入口|网址|链接)(?:在(?:哪|哪里|哪儿))?|怎么(?:进|进入|打开))[？?。！! ]*$/;
 const TOOL_PATTERNS = [/算.*入党.*时间|入党.*时间.*(算|核算)|什么时候.*转正|什么时候.*满一年|满一年.*(算|核算)|红色教育基地|教育基地.*(在哪|哪里|参观|导览)|基地.*(参观|导览)/];
 const HUMAN_PATTERNS = [/^(我要|想要|请|麻烦)?找小宣(社长)?[。！!～~ ]*$/i, /人工(回复|客服|处理)?/, /请小宣(社长)?(回复|看看|处理)/];
 const RECEPTION_PATTERNS = [
@@ -116,8 +118,19 @@ export function classifyByHardRules(content: string): Classification | null {
     });
   }
 
-  // 产品 FAQ 优先于“找资料”检索；“资料库在哪里”是产品入口，不应因没有具体资料名被转人工。
-  const faq = faqRows.find((row) => row.keywords.some((keyword) => text.includes(keyword)));
+  // 购买与入口是产品导航；寻找具体模板/文件才进入资料检索。
+  if (LIBRARY_PURCHASE_PATTERN.test(text) || LIBRARY_ENTRY_PATTERN.test(text)) {
+    const purchase = LIBRARY_PURCHASE_PATTERN.test(text);
+    return classified({
+      category: "faq", intent: "PRODUCT_QA", shouldReplyDirectly: true, needHuman: false,
+      summary: purchase ? "询问资料库购买入口" : "询问资料库入口",
+      reply: purchase
+        ? "🐾 小宣资料库会员可以在这里开通：https://xiaoxuanvip.com/membership/payment\n\n想先看看资料，也可以打开 https://xiaoxuanvip.com/library 喵～"
+        : "📚 喵喵资料库在这里：https://xiaoxuanvip.com/library\n可以直接搜索关键词找资料，咪也可以帮你指路～",
+      source: "rule"
+    });
+  }
+  const faq = faqRows.find((row) => row.id !== "knowledge-base" && row.keywords.some((keyword) => text.includes(keyword)));
   if (faq) {
     return classified({
       category: "faq", intent: "PRODUCT_QA",
