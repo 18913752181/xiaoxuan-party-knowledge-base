@@ -59,7 +59,7 @@ function localGreetingReply() {
     timeZone: "Asia/Shanghai", hour: "2-digit", hourCycle: "h23"
   }).format(new Date()));
   const period = hour < 12 ? "早上" : hour < 14 ? "中午" : hour < 19 ? "下午" : "晚上";
-  return `🐾 ${period}好，咪在呢。\n\n老大有什么事尽管和咪说。`;
+  return `🐾 ${period}好，咪在呢。(ฅ'ω'ฅ)\n\n老大有什么事尽管和咪说。`;
 }
 
 /** 只找文件/链接属于资料导航，即使文件名里有“入党、政审”等专业词。 */
@@ -158,9 +158,12 @@ export function classifyByHardRules(content: string): Classification | null {
   }
 
   if (CASUAL_CHAT_PATTERNS.some((pattern) => pattern.test(text))) {
+    const asksWhetherDimmoAte = /^(?:你(?:今天)?吃饭了吗|今天有没有好好吃饭)[呀呢啊咪～~?？!！。 ]*$/.test(text);
     return classified({
       category: "reception", intent: "CHAT", shouldReplyDirectly: true, needHuman: false,
-      summary: "普通闲聊", reply: "", source: "rule"
+      summary: "普通闲聊",
+      reply: asksWhetherDimmoAte ? "🐾 咪吃啦喵，小鱼干配猫粮～(๑>ᴗ<๑)\n\n老大的关心咪收下啦。" : "",
+      source: "rule"
     });
   }
 
