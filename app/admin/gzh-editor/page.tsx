@@ -5,161 +5,110 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { formatGzhArticle } from "@/lib/gzh-formatter";
 
 const draftKey = "xiaoxuan.admin.gzh-editor.draft";
-const sample = `# 年底了，党支部需要向党员公布党费收缴情况吗？
-
-临近年底，不少党务工作者开始整理**年度党费台账**、核对党员交纳党费情况。
-
-## 党支部必须每年公布党费收缴情况吗？
-
-党支部应当每年向党员公布一次党费收缴情况。
-
-## 需要公布哪些内容？
-
-| 公布事项 | 具体内容 |
-|---|---|
-| 党费收缴情况 | 应收金额、实收金额 |
-| 党费上缴情况 | 上缴金额、上缴情况 |
-
-### 实际操作步骤
-
-1. 核对党费台账及上缴记录。
-2. 形成书面材料并向全体党员公布。
-3. 做好通报材料和会议记录归档。
-
-> 公开透明、账目清晰、可查可溯。`;
 
 export default function GzhEditorPage() {
   const [source, setSource] = useState("");
-  const [title, setTitle] = useState("");
-  const [ready, setReady] = useState(false);
+  const [previewing, setPreviewing] = useState(false);
   const [message, setMessage] = useState("");
-  const [copying, setCopying] = useState(false);
   const previewRef = useRef<HTMLDivElement>(null);
-  const article = useMemo(() => formatGzhArticle(source, title), [source, title]);
-  const html = article.html;
+  const article = useMemo(() => formatGzhArticle(source), [source]);
 
   useEffect(() => {
-    const saved = localStorage.getItem(draftKey) || "";
-    setSource(saved);
-    setTitle(saved.trim() ? formatGzhArticle(saved).title : "");
-    setReady(true);
+    setSource(localStorage.getItem(draftKey) || "");
   }, []);
 
   useEffect(() => {
-    if (ready) localStorage.setItem(draftKey, source);
-  }, [ready, source]);
+    if (source) localStorage.setItem(draftKey, source);
+    else localStorage.removeItem(draftKey);
+  }, [source]);
 
-  function editSource(value: string) {
-    setSource(value);
-    setTitle(value.trim() ? formatGzhArticle(value).title : "");
+  function openPreview() {
+    if (!source.trim()) {
+      setMessage("请先粘贴文章内容。");
+      return;
+    }
     setMessage("");
+    setPreviewing(true);
+    window.scrollTo(0, 0);
   }
 
   async function copyArticle() {
-    if (!source.trim()) { setMessage("请先粘贴文章内容。"); return; }
-    setCopying(true);
-    setMessage("");
     const plain = previewRef.current?.innerText || "";
-    const legacyCopy = () => {
-      const handler = (event: ClipboardEvent) => {
-        event.clipboardData?.setData("text/html", html);
-        event.clipboardData?.setData("text/plain", plain);
-        event.preventDefault();
-      };
-      document.addEventListener("copy", handler, { once: true });
-      const ok = document.execCommand("copy");
-      document.removeEventListener("copy", handler);
-      if (!ok) throw new Error("copy failed");
-    };
-    try {
+    if (navigator.clipboard && window.ClipboardItem) {
       try {
-        if (!navigator.clipboard || !window.ClipboardItem) throw new Error("legacy clipboard");
         const item = new ClipboardItem({
-          "text/html": new Blob([html], { type: "text/html" }),
+          "text/html": new Blob([article.html], { type: "text/html" }),
           "text/plain": new Blob([plain], { type: "text/plain" }),
         });
         await navigator.clipboard.write([item]);
-      } catch {
-        legacyCopy();
-      }
-      setMessage("已复制排版。请前往公众号后台，在正文区域按 Ctrl+V 粘贴。");
-    } catch {
-      setMessage("浏览器阻止了复制，请使用 Edge 或 Chrome，并允许本网站访问剪贴板后重试。");
-    } finally {
-      setCopying(false);
+        setMessage("已复制！去公众号编辑器按 Ctrl+V 粘贴即可");
+        window.setTimeout(() => setMessage(""), 2800);
+        return;
+      } catch {}
     }
+    const textarea = document.createElement("textarea");
+    let handler: ((event: ClipboardEvent) => void) | null = null;
+    let copied = false;
+    try {
+      handler = (event: ClipboardEvent) => {
+        if (!event.clipboardData) return;
+        event.clipboardData.setData("text/html", article.html);
+        event.clipboardData.setData("text/plain", plain);
+        event.preventDefault();
+      };
+      document.addEventListener("copy", handler, { once: true });
+      textarea.value = plain;
+      textarea.setAttribute("readonly", "");
+      textarea.style.position = "fixed";
+      textarea.style.left = "-9999px";
+      textarea.style.top = "0";
+      document.body.appendChild(textarea);
+      textarea.focus();
+      textarea.select();
+      copied = document.execCommand("copy");
+    } catch {
+      copied = false;
+    } finally {
+      textarea.remove();
+      if (handler) document.removeEventListener("copy", handler);
+    }
+    setMessage(copied ? "已复制！去公众号编辑器按 Ctrl+V 粘贴即可" : "浏览器阻止复制，请换 Edge 或 Chrome 后重试");
+    window.setTimeout(() => setMessage(""), 2800);
   }
 
-  function downloadHtml() {
-    if (!source.trim()) { setMessage("请先粘贴文章内容。"); return; }
-    const url = URL.createObjectURL(new Blob([html], { type: "text/html;charset=utf-8" }));
-    const anchor = document.createElement("a");
-    anchor.href = url;
-    anchor.download = `${title || "公众号文章"}_小宣同志排版.html`;
-    anchor.click();
-    URL.revokeObjectURL(url);
-    setMessage("干净正文 HTML 已下载。");
+  if (previewing) {
+    return (
+      <main className="fixed inset-0 z-[70] overflow-y-auto bg-[#eef0f2] font-sans text-[#262626]">
+        <div className="fixed inset-x-0 top-0 z-[80] flex h-[54px] items-center justify-between bg-white px-4 shadow-[0_1px_10px_rgba(0,0,0,0.08)]">
+          <button type="button" onClick={() => setPreviewing(false)} className="min-h-11 shrink-0 text-left text-[13px] leading-[1.4] text-[#4b5563] outline-none hover:text-[#111827] focus-visible:underline sm:pointer-events-none">
+            <span className="sm:hidden">返回修改</span>
+            <span className="hidden sm:inline">👇 下方是排版效果 · 点右侧 <b className="text-[#111827]">复制</b> 直接粘到公众号</span>
+          </button>
+          <button type="button" onClick={copyArticle} className="min-h-11 shrink-0 rounded-[9px] bg-[#059669] px-5 text-sm font-bold text-white shadow-[0_3px_10px_rgba(5,150,105,0.28)] transition-colors hover:bg-[#047857] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#047857] active:translate-y-px">复制到公众号</button>
+        </div>
+        {message ? <p role="status" className="fixed left-1/2 top-[66px] z-[90] max-w-[88vw] -translate-x-1/2 rounded-[10px] bg-[#111827] px-5 py-3 text-center text-sm font-semibold text-white shadow-lg">{message}</p> : null}
+        <div className="mx-auto mb-16 mt-[78px] max-w-[700px] px-2">
+          <div ref={previewRef} className="bg-white" dangerouslySetInnerHTML={{ __html: article.html }} />
+          <button type="button" onClick={() => setPreviewing(false)} className="mx-auto mt-8 hidden min-h-11 rounded-full border border-[#d1d5db] bg-white px-6 text-sm text-[#4b5563] hover:border-[#059669] hover:text-[#047857] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#059669] sm:block">返回修改原文</button>
+        </div>
+      </main>
+    );
   }
-
-  const checks = [
-    { label: "正文内容", pass: article.characters > 0, detail: article.characters > 0 ? `${article.characters} 字` : "等待粘贴" },
-    { label: "文章结构", pass: article.paragraphs > 0, detail: `${article.headings} 个标题 · ${article.paragraphs} 个段落` },
-    { label: "粘贴安全", pass: true, detail: "HTML 已转义 · 无脚本 · 无 Token" },
-  ];
 
   return (
-    <main className="min-h-screen bg-[#f7f4ed] px-4 py-8 text-[#2f3732] sm:px-6 lg:px-8">
-      <div className="mx-auto max-w-[1500px]">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <Link href="/admin" className="min-h-11 py-2 text-sm font-medium text-[#587363] underline-offset-4 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#587363]">返回后台</Link>
-          <span className="text-xs text-[#68746d]">内容仅保存在当前浏览器 · 无需公众号 Token</span>
+    <main className="fixed inset-0 z-[70] overflow-y-auto bg-[#eef0f2] px-4 py-8 font-sans text-[#262626] sm:py-12">
+      <div className="mx-auto max-w-[700px]">
+        <div className="flex min-h-11 items-center justify-between gap-4">
+          <Link href="/admin" className="py-2 text-sm text-[#4b5563] underline-offset-4 hover:text-[#111827] hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#059669]">返回后台</Link>
+          <span className="text-xs text-[#4b5563]">无需 Token</span>
         </div>
-        <div className="mt-3 flex flex-wrap items-end justify-between gap-5">
-          <div>
-            <h1 className="text-3xl font-semibold tracking-tight">公众号排版</h1>
-            <p className="mt-2 text-sm leading-7 text-[#68746d]">粘贴文章，自动套用“小宣同志”主题；检查无误后，直接复制到公众号后台。</p>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <button type="button" onClick={() => editSource(sample)} className="min-h-11 rounded-full border border-[#d5cec1] bg-white px-4 text-sm font-medium transition hover:border-[#6f8f7e] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#587363]">填入示例</button>
-            <button type="button" onClick={() => { if (!source || window.confirm("确定清空当前文章吗？已清空内容可通过重新粘贴恢复。")) editSource(""); }} className="min-h-11 rounded-full border border-[#d5cec1] bg-white px-4 text-sm font-medium transition hover:border-[#a45d50] hover:text-[#934c40] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#587363]">清空</button>
-          </div>
-        </div>
-
-        <div className="mt-7 grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-          <section aria-labelledby="editor-heading" className="rounded-2xl border border-[#e4ded2] bg-white p-5 shadow-sm sm:p-6">
-            <div className="flex items-center justify-between gap-4">
-              <h2 id="editor-heading" className="text-lg font-semibold">文章原文</h2>
-              <span className="text-xs text-[#68746d]">支持 Markdown 与纯文本</span>
-            </div>
-            <label htmlFor="article-title" className="mt-5 block text-sm font-medium">文章标题</label>
-            <input id="article-title" value={title} onChange={(event) => setTitle(event.target.value)} placeholder="粘贴原文后自动识别，也可手动修改" className="mt-2 h-12 w-full rounded-xl border border-[#ddd5c8] bg-[#fffdf8] px-4 text-base outline-none focus:border-[#6f8f7e] focus:ring-2 focus:ring-[#dce5df]" />
-            <label htmlFor="article-source" className="mt-5 block text-sm font-medium">正文内容</label>
-            <textarea id="article-source" value={source} onChange={(event) => editSource(event.target.value)} placeholder={"在这里粘贴文章……\n\n第一行作为标题；## 为章节标题，### 为小标题。\n支持 **加粗**、__下划线__、表格、列表、引用和数字步骤。"} spellCheck={false} className="mt-2 min-h-[560px] w-full resize-y rounded-xl border border-[#ddd5c8] bg-[#fffdf8] p-4 font-mono text-sm leading-7 outline-none focus:border-[#6f8f7e] focus:ring-2 focus:ring-[#dce5df]" />
-            <div className="mt-5 grid gap-2 sm:grid-cols-3">
-              {checks.map((check) => <div key={check.label} className="rounded-xl bg-[#f5f6f2] px-3 py-3"><p className={`text-sm font-medium ${check.pass ? "text-[#456653]" : "text-[#8a5c50]"}`}><span aria-hidden="true">{check.pass ? "✓" : "○"}</span> {check.label}</p><p className="mt-1 text-xs leading-5 text-[#68746d]">{check.detail}</p></div>)}
-            </div>
-          </section>
-
-          <section aria-labelledby="preview-heading" className="min-w-0">
-            <div className="rounded-2xl border border-[#e4ded2] bg-white p-5 shadow-sm sm:p-6">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div><h2 id="preview-heading" className="text-lg font-semibold">小宣同志 · 实时预览</h2><p className="mt-1 text-xs text-[#68746d]">右侧效果即复制到公众号的正文</p></div>
-                <span className="rounded-full bg-[#eef3f0] px-3 py-1 text-xs font-medium text-[#456653]">自动排版</span>
-              </div>
-              <div className="mx-auto mt-5 max-w-[680px] rounded-xl border border-[#eee8de] bg-white p-5 sm:p-8">
-                {source.trim() ? <div ref={previewRef} dangerouslySetInnerHTML={{ __html: html }} /> : <div className="flex min-h-[480px] items-center justify-center text-center"><div><p className="text-lg font-medium text-[#56655c]">等待粘贴文章</p><p className="mt-2 text-sm leading-7 text-[#68746d]">输入正文后，这里会立即显示排版效果。<br />也可点击上方“填入示例”体验完整流程。</p></div></div>}
-              </div>
-            </div>
-            <div className="sticky bottom-3 z-10 mt-4 rounded-2xl border border-[#ded8cc] bg-[#fffdf9] p-4 shadow-lg">
-              <div className="flex flex-col gap-3 sm:flex-row">
-                <button type="button" onClick={copyArticle} disabled={copying || !source.trim()} className="min-h-12 flex-1 rounded-full bg-[#587363] px-6 text-sm font-semibold text-white transition hover:bg-[#456052] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#456052] disabled:cursor-not-allowed disabled:opacity-45">{copying ? "正在复制…" : "复制到公众号"}</button>
-                <button type="button" onClick={downloadHtml} disabled={!source.trim()} className="min-h-12 rounded-full border border-[#d5cec1] bg-white px-5 text-sm font-medium transition hover:border-[#6f8f7e] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#587363] disabled:cursor-not-allowed disabled:opacity-45">下载 HTML</button>
-              </div>
-              <p className="mt-3 text-center text-xs leading-5 text-[#68746d]">复制后前往微信公众平台粘贴；登录、封面设置和发布仍在公众号后台完成。</p>
-            </div>
-            {message ? <p role="status" className="mt-3 rounded-xl border border-[#dce5df] bg-[#f0f5f1] px-4 py-3 text-sm leading-6 text-[#456653]">{message}</p> : null}
-          </section>
-        </div>
+        <h1 className="mt-5 text-2xl font-bold text-[#171717]">公众号排版</h1>
+        <p className="mt-2 text-sm leading-7 text-[#4b5563]">粘贴文章，生成“小宣同志”主题排版。第一行作为文章标题。</p>
+        <label htmlFor="article-source" className="sr-only">粘贴文章原文</label>
+        <textarea id="article-source" value={source} onChange={(event) => { setSource(event.target.value); setMessage(""); }} placeholder={"在这里粘贴文章……\n\n支持 Markdown 和纯文本。\n## 章节标题　### 小标题　**加粗**　__下划线__"} spellCheck={false} className="mt-6 min-h-[58vh] w-full resize-y rounded-lg border border-[#d1d5db] bg-white p-5 text-base leading-8 outline-none placeholder:text-[#6b7280] focus:border-[#059669] focus:ring-2 focus:ring-[#a7f3d0]" />
+        {message ? <p role="alert" className="mt-3 text-sm text-[#a43f35]">{message}</p> : null}
+        <button type="button" onClick={openPreview} disabled={!source.trim()} className="mt-5 min-h-12 w-full rounded-[9px] bg-[#059669] px-6 text-sm font-bold text-white shadow-[0_3px_10px_rgba(5,150,105,0.28)] transition-colors hover:bg-[#047857] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#047857] disabled:cursor-not-allowed disabled:opacity-45">生成排版</button>
+        <p className="mt-4 text-center text-xs leading-6 text-[#4b5563]">内容仅保存在当前浏览器，不会上传到公众号。</p>
       </div>
     </main>
   );
