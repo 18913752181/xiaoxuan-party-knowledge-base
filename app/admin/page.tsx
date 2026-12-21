@@ -56,6 +56,11 @@ const orderKey = "xiaoxuan.admin.home.order";
 
 const links = [
   {
+    href: "/admin/gzh-editor",
+    title: "公众号排版",
+    description: "粘贴文章，自动套用小宣同志主题，检查后复制到公众号后台。"
+  },
+  {
     href: "/admin/production",
     title: "资料生产中心",
     description: "发现候选资源，核验来源与授权，审核后发布。"
