@@ -42,24 +42,26 @@ function OrderSummary({ stats }: { stats: OrderOverview }) {
   return (
     <section className="mt-7" aria-label="订单收入统计">
       <div className="rounded-2xl border border-[#e5ded2] bg-white px-5 py-5 sm:px-6">
-        <div className="flex flex-wrap items-end justify-between gap-3">
+        <dl className="grid grid-cols-2 gap-4 sm:grid-cols-4">
           <div>
-            <h2 className="text-sm text-[#59625d]">累计实收</h2>
-            <p className="mt-2 text-3xl font-semibold tabular-nums">{money(stats.revenue)}</p>
-          </div>
-          <p className="text-sm text-neutral-500">{stats.orders.toLocaleString("zh-CN")} 笔已支付订单</p>
-        </div>
-        <dl className="mt-5 grid grid-cols-2 gap-4 border-t border-[#eee8df] pt-5">
-          <div>
-            <dt className="text-sm text-[#59625d]">总订单</dt>
-            <dd className="mt-2 text-xl font-semibold tabular-nums">{stats.totalOrders.toLocaleString("zh-CN")} 笔</dd>
+            <dt className="text-sm text-[#59625d]">累计实际收入</dt>
+            <dd className="mt-2 text-2xl font-semibold tabular-nums sm:text-3xl">{money(stats.revenue)}</dd>
           </div>
           <div>
-            <dt className="text-sm text-[#59625d]">本月订单</dt>
-            <dd className="mt-2 text-xl font-semibold tabular-nums">{stats.monthOrders.toLocaleString("zh-CN")} 笔</dd>
-            <dd className="mt-1 text-sm text-neutral-500">其中已支付 {stats.monthPaidOrders.toLocaleString("zh-CN")} 笔</dd>
+            <dt className="text-sm text-[#59625d]">本月实际收入</dt>
+            <dd className="mt-2 text-2xl font-semibold tabular-nums sm:text-3xl">{money(stats.monthRevenue)}</dd>
+          </div>
+          <div className="rounded-xl bg-[#edf5ef] px-3 py-2">
+            <dt className="text-sm font-medium text-[#38634c]">累计已支付</dt>
+            <dd className="mt-2 text-2xl font-semibold tabular-nums text-[#38634c]">{stats.orders.toLocaleString("zh-CN")} 笔</dd>
+          </div>
+          <div className="rounded-xl bg-[#edf5ef] px-3 py-2">
+            <dt className="text-sm font-medium text-[#38634c]">本月已支付</dt>
+            <dd className="mt-2 text-2xl font-semibold tabular-nums text-[#38634c]">{stats.monthPaidOrders.toLocaleString("zh-CN")} 笔</dd>
           </div>
         </dl>
+        {stats.retainedRefundRevenue > 0 ? <p className="mt-4 text-sm text-[#59625d]">累计收入含部分退款后留存 {money(stats.retainedRefundRevenue)}</p> : null}
+        <p className="mt-4 text-xs text-neutral-500">总订单 {stats.totalOrders.toLocaleString("zh-CN")} 笔 · 本月新建订单 {stats.monthOrders.toLocaleString("zh-CN")} 笔</p>
         <dl className="mt-5 grid grid-cols-2 gap-x-6 gap-y-5 border-t border-[#eee8df] pt-5 lg:grid-cols-4">
           {groups.map(({ label, data, membership }) => (
             <div key={label}>
@@ -73,27 +75,33 @@ function OrderSummary({ stats }: { stats: OrderOverview }) {
           ))}
         </dl>
       </div>
-      <p className="mt-3 text-xs leading-relaxed text-neutral-500">订单按创建时间归入北京时间自然月，排除内部账号。实收及已支付统计排除退款订单。会员人数按各套餐付费账号去重，续费计入订单和收入。</p>
+      <p className="mt-3 text-xs leading-relaxed text-neutral-500">与经营分析使用相同统计口径：本月实收按北京时间支付时间统计，累计实收包含部分退款后的留存金额。付费套餐及已支付订单统计排除内部账号和已退款订单，新建订单按创建时间统计。</p>
     </section>
   );
 }
 
 export default function AdminOrdersPage() {
   const [orders, setOrders] = useState<Order[]>([]);
+  const [view, setView] = useState<"paid" | "all">("paid");
   const [stats, setStats] = useState<OrderOverview | null>(null);
   const [message, setMessage] = useState("正在读取订单…");
 
   useEffect(() => {
-    fetch("/api/admin/orders", { cache: "no-store" })
+    const controller = new AbortController();
+    setOrders([]);
+    setMessage("正在读取订单…");
+    fetch("/api/admin/orders" + (view === "paid" ? "?status=paid" : ""), { cache: "no-store", signal: controller.signal })
       .then(async (response) => {
         const data = await response.json();
         if (!response.ok) throw new Error(data.error || "订单读取失败。");
+        if (controller.signal.aborted) return;
         setOrders(data.orders || []);
         setStats(data.stats);
         setMessage("");
       })
-      .catch((error) => setMessage(error.message));
-  }, []);
+      .catch((error) => { if (!controller.signal.aborted) setMessage(error.message); });
+    return () => controller.abort();
+  }, [view]);
 
   return (
     <main className="min-h-screen bg-[#f7f4ed] px-5 py-10 text-[#303731]">
@@ -102,12 +110,21 @@ export default function AdminOrdersPage() {
         <div className="mt-5 flex flex-wrap items-end justify-between gap-4">
           <div>
             <h1 className="text-3xl font-semibold">订单管理</h1>
-            <p className="mt-3 text-sm text-neutral-500">显示最近 {orders.length} 笔订单</p>
+            <p className="mt-3 text-sm text-neutral-500">显示最近 {orders.length} 笔{view === "paid" ? "已支付订单" : "订单"}</p>
           </div>
         </div>
         {message ? <p className="mt-6 rounded-xl bg-white p-4 text-sm text-[#a64550]">{message}</p> : null}
         {stats ? <OrderSummary stats={stats} /> : null}
-        <div className="mt-7 overflow-x-auto rounded-2xl border border-[#e5ded2] bg-white">
+        <div className="mt-7 flex flex-wrap items-center gap-2" aria-label="订单筛选">
+          {(["paid", "all"] as const).map((value) => (
+            <button key={value} type="button" aria-pressed={view === value} onClick={() => setView(value)}
+              className={`rounded-full border px-4 py-2 text-sm font-medium ${view === value
+                ? "border-[#6f8f7e] bg-[#e5f0e9] text-[#38634c]" : "border-[#e5ded2] bg-white text-[#59625d]"}`}>
+              {value === "paid" ? "已支付订单" : "全部订单"}
+            </button>
+          ))}
+        </div>
+        <div className="mt-3 overflow-x-auto rounded-2xl border border-[#e5ded2] bg-white">
           <table className="min-w-[1050px] w-full text-left text-sm">
             <thead className="bg-[#f0ece4] text-[#59625d]">
               <tr>
@@ -119,8 +136,9 @@ export default function AdminOrdersPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-[#eee8df]">
+              {!orders.length && !message && <tr><td colSpan={8} className="px-4 py-8 text-center text-neutral-500">暂无{view === "paid" ? "已支付" : ""}订单</td></tr>}
               {orders.map((order) => (
-                <tr key={order.kind + ":" + order.id}>
+                <tr key={order.kind + ":" + order.id} className={order.status === "paid" ? "bg-[#f5faf6]" : ""}>
                   <td className="px-4 py-4 font-mono text-xs">{order.out_trade_no}</td>
                   <td className="max-w-[18rem] break-all px-4 py-4">
                     {order.email || order.user_id || "-"}
@@ -132,10 +150,10 @@ export default function AdminOrdersPage() {
                     {order.first_material ? <p className="mt-1 break-words text-neutral-600">{order.first_material}</p> : null}
                     {order.second_material ? <p className="mt-1 break-words text-neutral-600">{order.second_material}</p> : order.kind === "pair" && order.status === "paid" ? <p className="mt-1 text-neutral-500">第二份待领取</p> : null}
                   </td>
-                  <td className="px-4 py-4">¥ {(order.amount_total / 100).toFixed(2)}</td>
+                  <td className={`px-4 py-4 tabular-nums ${order.status === "paid" ? "font-semibold text-[#38634c]" : "text-neutral-500"}`}>{money(order.amount_total)}</td>
                   <td className="px-4 py-4"><span className={`rounded-full px-3 py-1 ${order.status === "paid" ? "bg-[#e5f0e9] text-[#4b755f]" : "bg-[#f5eee6] text-[#8a6b50]"}`}>{statusText[order.status] || order.status}</span></td>
-                  <td className="px-4 py-4">{new Date(order.created_at).toLocaleString("zh-CN")}</td>
-                  <td className="px-4 py-4">{order.paid_at ? new Date(order.paid_at).toLocaleString("zh-CN") : "-"}</td>
+                  <td className="px-4 py-4">{new Date(order.created_at).toLocaleString("zh-CN", { timeZone: "Asia/Shanghai" })}</td>
+                  <td className="px-4 py-4">{order.paid_at ? new Date(order.paid_at).toLocaleString("zh-CN", { timeZone: "Asia/Shanghai" }) : "-"}</td>
                   <td className="px-4 py-4">{order.member_expires_at || "-"}</td>
                 </tr>
               ))}

@@ -432,9 +432,10 @@ export default function AdminMaterialsPage() {
             <Link href="/admin" className="text-sm text-[#6f8f7e]">返回后台</Link>
             <h1 className="mt-4 text-3xl font-semibold">资料列表</h1>
             <p className="mt-3 text-sm text-[#6d746f]">
-              {keyword || topic !== "全部分类"
-                ? `找到 ${filteredMaterials.length} 份资料，共 ${materials.length} 份`
+              {keyword || topic !== "全部分类" || folder !== null
+                ? `找到 ${filteredMaterials.length} 份资料，其中会员资料 ${filteredMaterials.filter((item) => item.member_only).length} 份，共 ${materials.length} 份`
                 : `共有 ${materials.length} 份资料`}
+              <span className="ml-2 font-semibold text-[#527567]">{keyword || topic !== "全部分类" || folder !== null ? "全库会员资料" : "会员资料"} {materials.filter((item) => item.member_only).length} 份</span>
             </p>
             <p className="mt-2 text-xs text-[#8b918d]">拖动或点击「移动」调整当前列表顺序；阶段、上一步工作、下一步工作可双击直接修改。</p>
           </div>

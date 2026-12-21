@@ -1,11 +1,12 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { beijingMonthRange } from "@/lib/beijing-month";
 
-type PaidOrder = {
+export type PaidOrder = {
   out_trade_no: string;
   user_id: string;
   plan_code?: string | null;
   amount_total: number;
+  paid_at: string;
   email?: string | null;
 };
 
@@ -46,28 +47,72 @@ export type OrderStats = {
   bundle: OrderStatsGroup;
 };
 
-async function paidOrders(admin: SupabaseClient, table: string, columns: string) {
+type OrderTable = "membership_orders" | "material_purchase_orders";
+
+export async function getPaidOrders(
+  admin: SupabaseClient,
+  table: OrderTable,
+  start: string | null,
+  end: string,
+  excluded: ReadonlySet<string>
+) {
+  const columns = "out_trade_no,user_id,paid_at,amount_total" +
+    (table === "membership_orders" ? ",email,plan_code" : "");
   const rows: PaidOrder[] = [];
   let cursor = "";
   const pageSize = 500;
   for (;;) {
     let query = admin.from(table).select(columns).eq("status", "paid")
-      .order("out_trade_no", { ascending: true }).limit(pageSize);
+      .lte("paid_at", end).order("out_trade_no", { ascending: true }).limit(pageSize);
+    if (start) query = query.gte("paid_at", start);
     if (cursor) query = query.gt("out_trade_no", cursor);
     const { data, error } = await query;
     if (error) throw error;
     const page = (data || []) as unknown as PaidOrder[];
-    rows.push(...page);
+    rows.push(...page.filter((order) => !excluded.has(order.user_id) && !isInternalOrderEmail(order.email)));
     if (page.length < pageSize) return rows;
     cursor = page[page.length - 1].out_trade_no;
   }
 }
 
-export function summarizePaidOrders(membership: PaidOrder[], materials: PaidOrder[], internalUserIds: ReadonlySet<string> = new Set()): OrderStats {
-  const excluded = new Set(internalUserIds);
-  for (const order of membership) {
-    if (isInternalOrderEmail(order.email)) excluded.add(order.user_id);
+export type RefundedOrder = {
+  out_trade_no: string;
+  amount_total: number;
+  updated_at: string;
+  raw_notification: Record<string, unknown> | null;
+};
+
+export async function getRefundedMembershipOrders(admin: SupabaseClient) {
+  const orders: RefundedOrder[] = [];
+  let cursor = "";
+  for (;;) {
+    let query = admin.from("membership_orders").select("out_trade_no,amount_total,updated_at,raw_notification")
+      .eq("status", "refunded").order("out_trade_no").limit(500);
+    if (cursor) query = query.gt("out_trade_no", cursor);
+    const { data, error } = await query;
+    if (error) throw error;
+    const page = (data || []) as RefundedOrder[];
+    orders.push(...page);
+    if (page.length < 500) return orders;
+    cursor = page[page.length - 1].out_trade_no;
   }
+}
+
+export function refundCentsOf(order: RefundedOrder) {
+  const raw = order.raw_notification || {};
+  const manual = Number(raw.refund_amount_cents);
+  if (Number.isFinite(manual) && manual > 0) return Math.min(manual, order.amount_total);
+  const wxRefund = Number((raw.amount as { refund?: number } | undefined)?.refund);
+  if (Number.isFinite(wxRefund) && wxRefund > 0) return Math.min(wxRefund, order.amount_total);
+  return order.amount_total;
+}
+
+export function getRetainedRefundRevenue(orders: RefundedOrder[]) {
+  return orders.reduce((sum, order) => sum + (order.amount_total - refundCentsOf(order)), 0);
+}
+
+export function summarizePaidOrders(membership: PaidOrder[], materials: PaidOrder[], internalUserIds: ReadonlySet<string> = new Set()): OrderStats {
+  const included = (order: PaidOrder) => !internalUserIds.has(order.user_id) && !isInternalOrderEmail(order.email);
   const group = (): OrderStatsGroup => ({ members: 0, orders: 0, revenue: 0 });
   const stats: OrderStats = {
     revenue: 0, orders: 0,
@@ -85,7 +130,7 @@ export function summarizePaidOrders(membership: PaidOrder[], materials: PaidOrde
     stats.revenue += order.amount_total;
   }
   for (const order of membership) {
-    if (excluded.has(order.user_id)) continue;
+    if (!included(order)) continue;
     const key = order.plan_code === "annual" || order.plan_code === "monthly" || order.plan_code === "quarterly"
       ? order.plan_code : "otherMembership";
     members[key].add(order.user_id);
@@ -93,7 +138,7 @@ export function summarizePaidOrders(membership: PaidOrder[], materials: PaidOrde
     stats[key].members = members[key].size;
   }
   for (const order of materials) {
-    if (excluded.has(order.user_id)) continue;
+    if (!included(order)) continue;
     add(order.amount_total === 390 ? stats.single : order.amount_total === 490 ? stats.pair : stats.bundle, order);
   }
   return stats;
@@ -103,14 +148,15 @@ export type OrderOverview = OrderStats & {
   totalOrders: number;
   monthOrders: number;
   monthPaidOrders: number;
+  monthRevenue: number;
+  retainedRefundRevenue: number;
 };
 
 async function countOrders(
   admin: SupabaseClient,
   table: "membership_orders" | "material_purchase_orders",
   excluded: ReadonlySet<string>,
-  month?: ReturnType<typeof beijingMonthRange>,
-  paid = false
+  month?: ReturnType<typeof beijingMonthRange>
 ) {
   let query = admin.from(table).select("out_trade_no", { count: "exact", head: true });
   if (excluded.size) query = query.not("user_id", "in", "(" + Array.from(excluded).join(",") + ")");
@@ -119,7 +165,6 @@ async function countOrders(
     query = query.or("email.is.null,and(" + emailFilters.join(",") + ")");
   }
   if (month) query = query.gte("created_at", month.start).lt("created_at", month.end);
-  if (paid) query = query.eq("status", "paid");
   const { count, error } = await query;
   if (error) throw error;
   return count ?? 0;
@@ -127,18 +172,36 @@ async function countOrders(
 
 export async function getOrderStats(admin: SupabaseClient, internalUserIds?: ReadonlySet<string>): Promise<OrderOverview> {
   const excluded = internalUserIds || await getInternalOrderUserIds(admin);
-  const month = beijingMonthRange();
-  const countBoth = async (range?: typeof month, paid = false) => {
+  const now = new Date();
+  const month = beijingMonthRange(now);
+  const countBoth = async (range?: typeof month) => {
     const [membership, materials] = await Promise.all([
-      countOrders(admin, "membership_orders", excluded, range, paid),
-      countOrders(admin, "material_purchase_orders", excluded, range, paid)
+      countOrders(admin, "membership_orders", excluded, range),
+      countOrders(admin, "material_purchase_orders", excluded, range)
     ]);
     return membership + materials;
   };
-  const [membership, materials, totalOrders, monthOrders, monthPaidOrders] = await Promise.all([
-    paidOrders(admin, "membership_orders", "out_trade_no,user_id,email,plan_code,amount_total"),
-    paidOrders(admin, "material_purchase_orders", "out_trade_no,user_id,amount_total"),
-    countBoth(), countBoth(month), countBoth(month, true)
+  const [membership, materials, totalOrders, monthOrders, refunded] = await Promise.all([
+    getPaidOrders(admin, "membership_orders", null, now.toISOString(), excluded),
+    getPaidOrders(admin, "material_purchase_orders", null, now.toISOString(), excluded),
+    countBoth(), countBoth(month), getRefundedMembershipOrders(admin)
   ]);
-  return { ...summarizePaidOrders(membership, materials, excluded), totalOrders, monthOrders, monthPaidOrders };
+  const monthStart = Date.parse(month.start);
+  const monthEnd = Date.parse(month.end);
+  const inMonth = (order: PaidOrder) => {
+    const paid = Date.parse(order.paid_at);
+    return paid >= monthStart && paid < monthEnd;
+  };
+  const monthlyStats = summarizePaidOrders(membership.filter(inMonth), materials.filter(inMonth), excluded);
+  const paidStats = summarizePaidOrders(membership, materials, excluded);
+  const retainedRefundRevenue = getRetainedRefundRevenue(refunded);
+  return {
+    ...paidStats,
+    revenue: paidStats.revenue + retainedRefundRevenue,
+    retainedRefundRevenue,
+    totalOrders,
+    monthOrders,
+    monthPaidOrders: monthlyStats.orders,
+    monthRevenue: monthlyStats.revenue
+  };
 }

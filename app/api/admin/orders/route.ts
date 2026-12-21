@@ -9,7 +9,7 @@ import { materialBundleName } from "@/lib/material-bundles";
 export const dynamic = "force-dynamic";
 const orderLimit = 500;
 
-export async function GET() {
+export async function GET(request: Request) {
   const session = await getServerSession();
   if (!session) return NextResponse.json({ error: "请先登录。" }, { status: 401 });
   const profile = await getMembership(session.user.id, session.accessToken);
@@ -22,13 +22,19 @@ export async function GET() {
     console.error("Internal order accounts lookup failed", error);
     return NextResponse.json({ error: "订单统计暂时不可用，请稍后重试。" }, { status: 503 });
   }
+  const paidOnly = new URL(request.url).searchParams.get("status") === "paid";
+  let membershipQuery = admin.from("membership_orders")
+    .select("id,out_trade_no,user_id,email,description,amount_total,status,wechat_transaction_id,paid_at,member_expires_at,created_at");
+  let materialsQuery = admin.from("material_purchase_orders")
+    .select("out_trade_no,user_id,first_slug,second_slug,amount_total,status,transaction_id,paid_at,created_at");
+  if (paidOnly) {
+    membershipQuery = membershipQuery.eq("status", "paid");
+    materialsQuery = materialsQuery.eq("status", "paid");
+  }
+  const orderDate = paidOnly ? "paid_at" : "created_at";
   const [membership, materials, summary] = await Promise.all([
-    admin.from("membership_orders")
-      .select("id,out_trade_no,user_id,email,description,amount_total,status,wechat_transaction_id,paid_at,member_expires_at,created_at")
-      .order("created_at", { ascending: false }).limit(orderLimit),
-    admin.from("material_purchase_orders")
-      .select("out_trade_no,user_id,first_slug,second_slug,amount_total,status,transaction_id,paid_at,created_at")
-      .order("created_at", { ascending: false }).limit(orderLimit),
+    (paidOnly ? membershipQuery.order("paid_at", { ascending: false, nullsFirst: false }) : membershipQuery).order("created_at", { ascending: false }).limit(orderLimit),
+    (paidOnly ? materialsQuery.order("paid_at", { ascending: false, nullsFirst: false }) : materialsQuery).order("created_at", { ascending: false }).limit(orderLimit),
     getOrderStats(admin, internalUserIds).then((data) => ({ data, error: null })).catch((error: unknown) => ({ data: null, error }))
   ]);
   if (membership.error || materials.error || summary.error || !summary.data) {
@@ -68,7 +74,7 @@ export async function GET() {
       paid_at: order.paid_at,
       created_at: order.created_at
     }))
-  ].sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at)).slice(0, orderLimit);
+  ].sort((a, b) => (b[orderDate] ? Date.parse(b[orderDate]) : 0) - (a[orderDate] ? Date.parse(a[orderDate]) : 0) || Date.parse(b.created_at) - Date.parse(a.created_at)).slice(0, orderLimit);
   const response = NextResponse.json({ orders, stats: summary.data }, { headers: { "Cache-Control": "private, no-store" } });
   if (session.refreshedTokens) applyAuthCookies(response, session.refreshedTokens);
   return response;
