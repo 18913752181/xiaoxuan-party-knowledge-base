@@ -250,6 +250,30 @@ export function wechatOauthConfigured() {
   return Boolean(officialAppId() && officialAppSecret());
 }
 
+function openPlatformAppId() {
+  return env("WECHAT_OPEN_APP_ID");
+}
+
+function openPlatformAppSecret() {
+  return env("WECHAT_OPEN_APP_SECRET");
+}
+
+/** 电脑网站扫码登录使用微信开放平台的网站应用，不与公众号网页授权混用。 */
+export function wechatDesktopOauthConfigured() {
+  return Boolean(openPlatformAppId() && openPlatformAppSecret());
+}
+
+export function wechatDesktopOauthUrl(state: string) {
+  const params = new URLSearchParams({
+    appid: openPlatformAppId(),
+    redirect_uri: `${siteUrl()}/api/auth/wechat/callback`,
+    response_type: "code",
+    scope: "snsapi_login",
+    state
+  });
+  return `https://open.weixin.qq.com/connect/qrconnect?${params.toString()}#wechat_redirect`;
+}
+
 /** 支付回调可能携带 Native 或 JSAPI 下单时使用的任一 AppID，两者都应通过校验 */
 export function wechatAcceptedAppIds() {
   return Array.from(new Set([env("WECHAT_PAY_APP_ID"), officialAppId()].filter(Boolean)));
@@ -275,10 +299,10 @@ export function wechatOauthUrl(
 }
 
 /** 用一次性授权 code 换取当前服务号下的用户身份。 */
-export async function exchangeWechatOauthCode(code: string) {
+export async function exchangeWechatOauthCode(code: string, desktop = false) {
   const params = new URLSearchParams({
-    appid: officialAppId(),
-    secret: officialAppSecret(),
+    appid: desktop ? openPlatformAppId() : officialAppId(),
+    secret: desktop ? openPlatformAppSecret() : officialAppSecret(),
     code,
     grant_type: "authorization_code"
   });
@@ -290,7 +314,7 @@ export async function exchangeWechatOauthCode(code: string) {
   return {
     openid: result.openid as string,
     accessToken: typeof result.access_token === "string" ? result.access_token : "",
-    userInfoGranted: typeof result.scope === "string" && result.scope.split(/[ ,]+/).includes("snsapi_userinfo")
+    userInfoGranted: typeof result.scope === "string" && result.scope.split(/[ ,]+/).some((scope: string) => scope === "snsapi_userinfo" || scope === "snsapi_login")
   };
 }
 

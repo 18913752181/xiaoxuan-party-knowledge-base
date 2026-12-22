@@ -124,7 +124,7 @@ export function WorkbenchHome() {
         backgroundSize: "auto, 32px 32px, 32px 32px"
       }}
     >
-      <div className="mx-auto w-full max-w-6xl px-5 pb-24 pt-12 sm:px-8 sm:pt-16 lg:pb-16 lg:pt-20">
+      <div className="mx-auto w-full max-w-6xl px-5 pb-24 pt-5 sm:px-8 sm:pt-6 lg:pb-16 lg:pt-8">
         <section className="relative overflow-hidden rounded-[2rem] border border-[#e6dfca] bg-white shadow-[0_24px_70px_rgba(56,45,15,0.08)]" aria-labelledby="workbench-title">
           <div className="grid items-stretch lg:grid-cols-[minmax(0,1fr)_minmax(390px,.9fr)]">
             <div className="relative z-10 px-6 pb-9 pt-8 sm:px-10 sm:pb-11 sm:pt-10 lg:px-12 lg:py-14">

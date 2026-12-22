@@ -1,6 +1,7 @@
 "use client";
 
 import { FormEvent, useEffect, useState } from "react";
+import Image from "next/image";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useAuth } from "@/contexts/AuthContext";
 import { maskAccountEmail } from "@/lib/display";
@@ -23,7 +24,8 @@ export default function LoginForm() {
   const [showWechatOptions, setShowWechatOptions] = useState(false);
   const [useWechatName, setUseWechatName] = useState(false);
   const [useWechatAvatar, setUseWechatAvatar] = useState(false);
-  const [loading, setLoading] = useState<"send" | "verify" | "logout" | "">("");
+  const [wechatQr, setWechatQr] = useState("");
+  const [loading, setLoading] = useState<"send" | "verify" | "logout" | "wechat" | "">("");
   const [countdown, setCountdown] = useState(0);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
@@ -55,6 +57,12 @@ export default function LoginForm() {
     refreshSession();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- 仅在进入登录页时执行一次
   }, []);
+
+  useEffect(() => {
+    return () => {
+      if (wechatQr) URL.revokeObjectURL(wechatQr);
+    };
+  }, [wechatQr]);
 
   useEffect(() => {
     if (countdown <= 0) return;
@@ -169,6 +177,26 @@ export default function LoginForm() {
     window.location.href = `/api/auth/wechat?${params}`;
   }
 
+  async function startDesktopWechatLogin() {
+    setError("");
+    setMessage("");
+    setLoading("wechat");
+    const target = safeRedirectPath(searchParams.get("redirect")) || "/user";
+    try {
+      const response = await fetch(`/api/auth/wechat/qr?return=${encodeURIComponent(target)}`, { cache: "no-store" });
+      if (!response.ok) {
+        const result = await response.json().catch(() => ({}));
+        throw new Error(result.error || "二维码加载失败，请稍后重试。");
+      }
+      const image = await response.blob();
+      setWechatQr(URL.createObjectURL(image));
+    } catch (requestError) {
+      setError(requestError instanceof Error ? requestError.message : "二维码加载失败，请稍后重试。");
+    } finally {
+      setLoading("");
+    }
+  }
+
   return (
     <section className="mx-auto max-w-5xl px-5 py-14 lg:px-8">
       <div className="grid gap-8 lg:grid-cols-[0.9fr_1.1fr] lg:items-start">
@@ -176,7 +204,7 @@ export default function LoginForm() {
           <p className="text-sm font-medium tracking-[0.18em] text-[#9a4650]">登录 / 注册</p>
           <h1 className="mt-3 text-2xl font-semibold text-brand-ink">登录小宣资料库</h1>
           <p className="mt-5 text-base leading-8 text-neutral-600">
-            在微信内可以使用微信登录；也可以输入邮箱并验证 6 位验证码登录。
+            电脑可使用微信扫码登录；手机微信内可一键登录，也可以使用邮箱验证码。
             新用户首次登录会自动创建账号，无需设置和记忆密码；已有邮箱账号的会员权益不受影响。
           </p>
         </div>
@@ -252,6 +280,36 @@ export default function LoginForm() {
             </>
           ) : null}
 
+          {!inWechat ? (
+            <div className="mb-6">
+              <button
+                type="button"
+                onClick={startDesktopWechatLogin}
+                disabled={Boolean(loading)}
+                className="flex h-12 w-full items-center justify-center gap-2.5 rounded-full bg-[#07c160] font-medium text-white shadow-[0_8px_20px_rgba(7,193,96,0.22)] transition hover:bg-[#06ad56] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                <svg viewBox="0 0 24 24" fill="currentColor" className="h-5 w-5" aria-hidden="true">
+                  <path d="M9.5 4C5.36 4 2 6.91 2 10.5c0 2.02 1.15 3.83 2.93 5.02l-.73 2.56 2.9-1.52c.42.1.86.17 1.32.2-.12-.45-.19-.92-.19-1.42 0-3.26 3.13-5.9 7-5.9.24 0 .48.01.71.03C15.32 6.42 12.72 4 9.5 4zM7.3 8.35a.85.85 0 1 1 0 1.7.85.85 0 0 1 0-1.7zm4.4 0a.85.85 0 1 1 0 1.7.85.85 0 0 1 0-1.7zM15.5 11c-3.31 0-6 2.24-6 5s2.69 5 6 5c.62 0 1.22-.08 1.78-.23l2.47 1.3-.62-2.18A4.72 4.72 0 0 0 22 16c0-2.76-3.19-5-6.5-5zm-2.2 2.55a.75.75 0 1 1 0 1.5.75.75 0 0 1 0-1.5zm4.4 0a.75.75 0 1 1 0 1.5.75.75 0 0 1 0-1.5z" />
+                </svg>
+                {loading === "wechat" ? "正在加载二维码..." : wechatQr ? "刷新微信登录二维码" : "微信扫码登录"}
+              </button>
+              {wechatQr ? (
+                <div className="mt-4 rounded-2xl border border-[#d9eee0] bg-[#f7fcf8] px-5 py-5 text-center">
+                  <Image src={wechatQr} alt="微信扫码登录二维码" width={220} height={220} unoptimized className="mx-auto h-[220px] w-[220px] rounded-xl bg-white" />
+                  <p className="mt-3 text-sm font-medium text-[#17633c]">使用微信扫一扫，并在手机上确认登录</p>
+                  <p className="mt-1 text-xs leading-5 text-neutral-500">二维码有效期较短，过期后可点击上方按钮刷新。</p>
+                </div>
+              ) : (
+                <p className="mt-2.5 text-center text-xs leading-6 text-neutral-400">电脑端使用微信扫码，手机微信内可直接一键登录</p>
+              )}
+              <div className="my-6 flex items-center gap-4 text-[11px] tracking-[0.2em] text-neutral-300">
+                <span className="h-px flex-1 bg-[#eee9e0]" />
+                或使用邮箱验证码
+                <span className="h-px flex-1 bg-[#eee9e0]" />
+              </div>
+            </div>
+          ) : null}
+
           <label className="block text-sm text-neutral-600">
             邮箱
             <div className="mt-2 flex gap-2">
@@ -312,15 +370,6 @@ export default function LoginForm() {
           >
             {loading === "verify" ? "正在验证..." : "验证并登录"}
           </button>
-
-          {!inWechat ? (
-            <p className="mt-4 flex items-center justify-center gap-1.5 text-center text-xs leading-6 text-neutral-400">
-              <svg viewBox="0 0 24 24" fill="currentColor" className="h-3.5 w-3.5 text-[#07c160]/70" aria-hidden="true">
-                <path d="M9.5 4C5.36 4 2 6.91 2 10.5c0 2.02 1.15 3.83 2.93 5.02l-.73 2.56 2.9-1.52c.42.1.86.17 1.32.2-.12-.45-.19-.92-.19-1.42 0-3.26 3.13-5.9 7-5.9.24 0 .48.01.71.03C15.32 6.42 12.72 4 9.5 4zM7.3 8.35a.85.85 0 1 1 0 1.7.85.85 0 0 1 0-1.7zm4.4 0a.85.85 0 1 1 0 1.7.85.85 0 0 1 0-1.7zM15.5 11c-3.31 0-6 2.24-6 5s2.69 5 6 5c.62 0 1.22-.08 1.78-.23l2.47 1.3-.62-2.18A4.72 4.72 0 0 0 22 16c0-2.76-3.19-5-6.5-5zm-2.2 2.55a.75.75 0 1 1 0 1.5.75.75 0 0 1 0-1.5zm4.4 0a.75.75 0 1 1 0 1.5.75.75 0 0 1 0-1.5z" />
-              </svg>
-              在微信中打开本站，还可以使用微信一键登录。
-            </p>
-          ) : null}
 
           {currentUser ? (
             <button

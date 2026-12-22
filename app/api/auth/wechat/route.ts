@@ -34,5 +34,6 @@ export async function GET(request: Request) {
   response.cookies.set(STATE_COOKIE, state, cookieOpts);
   response.cookies.set(RETURN_COOKIE, returnTo, cookieOpts);
   response.cookies.set("wx_login_profile", `${Number(useName)}${Number(useAvatar)}`, cookieOpts);
+  response.cookies.delete("wx_login_channel");
   return response;
 }

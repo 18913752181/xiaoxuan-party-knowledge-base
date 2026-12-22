@@ -22,6 +22,7 @@ export async function GET(request: Request) {
   const choices = cookieStore.get("wx_login_profile")?.value || "";
   const useName = /^(10|11)$/.test(choices);
   const useAvatar = /^(01|11)$/.test(choices);
+  const desktop = cookieStore.get("wx_login_channel")?.value === "desktop";
 
   const fail = (reason: string) =>
     NextResponse.redirect(
@@ -39,7 +40,7 @@ export async function GET(request: Request) {
 
   let identity: Awaited<ReturnType<typeof exchangeWechatOauthCode>>;
   try {
-    identity = await exchangeWechatOauthCode(code);
+    identity = await exchangeWechatOauthCode(code, desktop);
   } catch {
     return fail("微信授权失败，请重试。");
   }
@@ -61,7 +62,8 @@ export async function GET(request: Request) {
   const response = NextResponse.redirect(`${siteUrl()}${returnTo}`, 302);
   applyAuthCookies(response, tokens);
   // 顺带记录 openid，之后微信内支付无需再次授权
-  response.cookies.set("wx_openid", identity.openid, {
+  // 只记录公众号 openid 供微信内支付使用；网站应用的 openid 不能用于公众号支付。
+  if (!desktop) response.cookies.set("wx_openid", identity.openid, {
     httpOnly: true,
     secure: true,
     sameSite: "lax",
@@ -71,5 +73,6 @@ export async function GET(request: Request) {
   response.cookies.delete("wx_login_state");
   response.cookies.delete("wx_login_return");
   response.cookies.delete("wx_login_profile");
+  response.cookies.delete("wx_login_channel");
   return response;
 }
