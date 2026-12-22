@@ -66,6 +66,10 @@ function steps(items: { number: string; text: string }[]) {
   }).join("")}</section>`;
 }
 
+function numberedList(items: { number: string; text: string }[]) {
+  return `<section style="margin:0 0 26px;">${items.map(({ number, text }) => `<section style="display:flex;align-items:flex-start;margin:0 0 16px;"><span style="flex:0 0 30px;margin-right:9px;font-size:16px;line-height:1.9;font-weight:700;color:${TEAL};">${escapeHtml(number)}.</span><p style="margin:0;flex:1;min-width:0;font-size:16px;line-height:1.9;color:#262626;letter-spacing:0.2px;">${emphasized(text)}</p></section>`).join("")}</section>`;
+}
+
 function list(items: string[], reference = false) {
   if (reference) {
     return `<section style="margin:0 0 24px;">${items.map((item) => `<p style="margin:0 0 9px;font-size:16px;line-height:1.8;font-weight:700;color:${TEAL};">${emphasized(item)}</p>`).join("")}</section>`;
@@ -271,7 +275,10 @@ export function formatGzhArticle(source: string, titleOverride = ""): GzhDocumen
     } else if (block.type === "subheading") htmlBlocks.push(subheading(block.text));
     else if (block.type === "steps") {
       const reference = block.items.every((item) => /《.+》/.test(item.text));
-      htmlBlocks.push(reference ? list(block.items.map((item) => `${item.number}、${item.text}`), true) : steps(block.items));
+      const opinions = block.items.some((item) => item.text.length > 45) && block.items.every((item) => !/[：:]/.test(item.text));
+      htmlBlocks.push(reference
+        ? list(block.items.map((item) => `${item.number}、${item.text}`), true)
+        : opinions ? numberedList(block.items) : steps(block.items));
     } else if (block.type === "list") htmlBlocks.push(list(block.items));
     else if (block.type === "quote") htmlBlocks.push(`<blockquote style="margin:0 0 24px;padding:14px 18px;background:#F4F8FA;border-left:3px solid ${BLUE};"><p style="margin:0;font-size:15px;line-height:1.85;color:#5A6B73;">${emphasized(block.text)}</p></blockquote>`);
     else if (block.type === "table") htmlBlocks.push(table(block.headers, block.rows));
