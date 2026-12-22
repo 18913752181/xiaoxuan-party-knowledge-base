@@ -17,9 +17,19 @@ type Block =
   | { type: "quote"; text: string }
   | { type: "table"; headers: string[]; rows: string[][] };
 
+export const GZH_THEMES = [
+  { id: "classic", name: "经典蓝", primary: "#4A86A0", secondary: "#4FB3B3", soft: "#F4F8FA", border: "#D7E5EA" },
+  { id: "fresh", name: "清新绿", primary: "#398575", secondary: "#55A58D", soft: "#F2F8F5", border: "#D4E7DE" },
+  { id: "party-red", name: "党建红", primary: "#B44A45", secondary: "#C46A5E", soft: "#FBF5F3", border: "#EBD8D3" },
+] as const;
+
+export type GzhTheme = (typeof GZH_THEMES)[number]["id"];
+
 const P = "margin:0 0 20px;font-size:16px;line-height:1.9;color:#262626;letter-spacing:0.2px;";
-const BLUE = "#4A86A0";
-const TEAL = "#4FB3B3";
+let BLUE: string = GZH_THEMES[0].primary;
+let TEAL: string = GZH_THEMES[0].secondary;
+let SOFT: string = GZH_THEMES[0].soft;
+let BORDER: string = GZH_THEMES[0].border;
 
 function escapeHtml(value: string) {
   return value.replace(/[&<>"']/g, (char) => ({
@@ -74,17 +84,17 @@ function list(items: string[], reference = false) {
   if (reference) {
     return `<section style="margin:0 0 24px;">${items.map((item) => `<p style="margin:0 0 9px;font-size:16px;line-height:1.8;font-weight:700;color:${TEAL};">${emphasized(item)}</p>`).join("")}</section>`;
   }
-  return `<section style="margin:0 0 24px;padding:16px 18px;background:#F4F8FA;border-left:3px solid ${BLUE};">${items.map((item) => `<p style="margin:0 0 10px;font-size:15px;line-height:1.8;color:#4A5860;">·　${emphasized(item)}</p>`).join("")}</section>`;
+  return `<section style="margin:0 0 24px;padding:16px 18px;background:${SOFT};border-left:3px solid ${BLUE};">${items.map((item) => `<p style="margin:0 0 10px;font-size:15px;line-height:1.8;color:#4A5860;">·　${emphasized(item)}</p>`).join("")}</section>`;
 }
 
 function table(headers: string[], rows: string[][]) {
-  const th = "padding:10px 8px;background:#EEF5F7;border:1px solid #D7E5EA;color:#4A86A0;font-weight:700;text-align:left;";
+  const th = `padding:10px 8px;background:${SOFT};border:1px solid ${BORDER};color:${BLUE};font-weight:700;text-align:left;`;
   const td = "padding:10px 8px;border:1px solid #E1E1E1;vertical-align:top;";
   return `<section style="margin:0 0 24px;overflow-x:auto;"><table style="width:100%;border-collapse:collapse;font-size:14px;line-height:1.7;"><thead><tr>${headers.map((cell) => `<th style="${th}">${inline(cell)}</th>`).join("")}</tr></thead><tbody>${rows.map((row) => `<tr>${headers.map((_, index) => `<td style="${td}">${inline(row[index] || "")}</td>`).join("")}</tr>`).join("")}</tbody></table></section>`;
 }
 
 function templateCard(title: string, content: string[]) {
-  return `<section style="margin:26px 0;padding:20px 18px;border:1px solid #D8E5EA;background:#FAFCFD;"><p style="margin:0 0 16px;font-size:17px;line-height:1.7;font-weight:700;color:${BLUE};">${inline(title)}</p>${content.map((text) => `<p style="margin:0 0 12px;font-size:15px;line-height:1.9;color:#444;white-space:pre-wrap;">${emphasized(text)}</p>`).join("")}</section>`;
+  return `<section style="margin:26px 0;padding:20px 18px;border:1px solid ${BORDER};background:${SOFT};"><p style="margin:0 0 16px;font-size:17px;line-height:1.7;font-weight:700;color:${BLUE};">${inline(title)}</p>${content.map((text) => `<p style="margin:0 0 12px;font-size:15px;line-height:1.9;color:#444;white-space:pre-wrap;">${emphasized(text)}</p>`).join("")}</section>`;
 }
 
 function policyCard(title: string, content: string[]) {
@@ -123,7 +133,12 @@ function isAnchor(text: string) {
   return text.length <= 65 && /(其核心|核心是|关键在于|重点是|本质上是|不能仅仅|不能只是|不是.{1,16}而是|第一责任人)/.test(text);
 }
 
-export function formatGzhArticle(source: string, titleOverride = ""): GzhDocument {
+export function formatGzhArticle(source: string, titleOverride = "", theme: GzhTheme = "classic"): GzhDocument {
+  const palette = GZH_THEMES.find((item) => item.id === theme) || GZH_THEMES[0];
+  BLUE = palette.primary;
+  TEAL = palette.secondary;
+  SOFT = palette.soft;
+  BORDER = palette.border;
   const lines = source.replace(/\r\n?/g, "\n").split("\n");
   const blocks: Block[] = [];
   let title = "";
@@ -280,7 +295,7 @@ export function formatGzhArticle(source: string, titleOverride = ""): GzhDocumen
         ? list(block.items.map((item) => `${item.number}、${item.text}`), true)
         : opinions ? numberedList(block.items) : steps(block.items));
     } else if (block.type === "list") htmlBlocks.push(list(block.items));
-    else if (block.type === "quote") htmlBlocks.push(`<blockquote style="margin:0 0 24px;padding:14px 18px;background:#F4F8FA;border-left:3px solid ${BLUE};"><p style="margin:0;font-size:15px;line-height:1.85;color:#5A6B73;">${emphasized(block.text)}</p></blockquote>`);
+    else if (block.type === "quote") htmlBlocks.push(`<blockquote style="margin:0 0 24px;padding:14px 18px;background:${SOFT};border-left:3px solid ${BLUE};"><p style="margin:0;font-size:15px;line-height:1.85;color:#5A6B73;">${emphasized(block.text)}</p></blockquote>`);
     else if (block.type === "table") htmlBlocks.push(table(block.headers, block.rows));
     index += 1;
   }
