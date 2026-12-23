@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent }
 import ConfirmDialog from "@/components/admin/ConfirmDialog";
 import MoveMaterialDialog from "@/components/admin/MoveMaterialDialog";
 import { useAuth } from "@/contexts/AuthContext";
+import { moveVisibleSlugs } from "@/lib/material-order";
 import type { Material } from "@/lib/types";
 
 function uniqueMaterials(rows: Material[]) {
@@ -82,6 +83,9 @@ export default function AdminMaterialsPage() {
 
   const movingIndex = filteredMaterials.findIndex((item) => (item.slug || item.id) === movingSlug);
   const movingMaterial = filteredMaterials[movingIndex];
+  const movingGroupSize = movingSlug && selectedSlugs.includes(movingSlug) && selectedSlugs.length > 1
+    ? filteredMaterials.filter((item) => selectedSlugs.includes(item.slug || item.id)).length
+    : 1;
 
   const loadMaterials = useCallback(async () => {
     listRequest.current?.abort();
@@ -291,19 +295,18 @@ export default function AdminMaterialsPage() {
 
   function moveVisibleMaterial(targetSlug: string, sourceSlug = draggingSlug) {
     if (!sourceSlug || sourceSlug === targetSlug || savingOrder || dragInProgressRef.current) return;
+    if (selectedSlugs.includes(sourceSlug) && selectedSlugs.length > 1 && selectedSlugs.includes(targetSlug)) {
+      setMessage("请选择未选中的资料作为整组移动的目标位置。");
+      return;
+    }
     dragInProgressRef.current = true;
 
     const visibleSlugs = filteredMaterials.map((item) => item.slug || item.id);
-    const fromIndex = visibleSlugs.indexOf(sourceSlug);
-    const toIndex = visibleSlugs.indexOf(targetSlug);
-    if (fromIndex < 0 || toIndex < 0) {
+    const reorderedVisible = moveVisibleSlugs(visibleSlugs, selectedSlugs, sourceSlug, targetSlug);
+    if (!reorderedVisible) {
       dragInProgressRef.current = false;
       return;
     }
-
-    const reorderedVisible = [...visibleSlugs];
-    const [movedSlug] = reorderedVisible.splice(fromIndex, 1);
-    reorderedVisible.splice(toIndex, 0, movedSlug);
 
     let visibleIndex = 0;
     const visibleSet = new Set(visibleSlugs);
@@ -437,7 +440,7 @@ export default function AdminMaterialsPage() {
                 : `共有 ${materials.length} 份资料`}
               <span className="ml-2 font-semibold text-[#527567]">{keyword || topic !== "全部分类" || folder !== null ? "全库会员资料" : "会员资料"} {materials.filter((item) => item.member_only).length} 份</span>
             </p>
-            <p className="mt-2 text-xs text-[#8b918d]">拖动或点击「移动」调整当前列表顺序；阶段、上一步工作、下一步工作可双击直接修改。</p>
+            <p className="mt-2 text-xs text-[#8b918d]">拖动或点击「移动」调整当前列表顺序；多选后可整组移动；阶段、上一步工作、下一步工作可双击直接修改。</p>
           </div>
           <Link href="/admin/new" className="rounded-full bg-[#6f8f7e] px-5 py-2 text-sm text-white">新增资料</Link>
         </div>
@@ -631,7 +634,7 @@ export default function AdminMaterialsPage() {
       {movingMaterial ? (
         <MoveMaterialDialog
           key={movingSlug}
-          title={movingMaterial.title}
+          title={movingGroupSize > 1 ? `${movingGroupSize} 份已选资料（整组移动）` : movingMaterial.title}
           position={movingIndex + 1}
           total={filteredMaterials.length}
           filtered={filteredMaterials.length !== materials.length}
