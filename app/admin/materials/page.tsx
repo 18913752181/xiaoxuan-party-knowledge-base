@@ -599,13 +599,13 @@ export default function AdminMaterialsPage() {
                       item,
                       "previous",
                       (item.relatedMap?.previous || []).join("、") || "-",
-                      Array.from(new Set(materials.filter((row) => (row.slug || row.id) !== slug).map((row) => row.title)))
+                      Array.from(new Set(materials.filter((row) => (row.slug || row.id) !== slug && (row.topic || row.category || "") === (item.topic || item.category || "")).map((row) => row.title)))
                     )}
                     {renderEditableCell(
                       item,
                       "next",
                       (item.relatedMap?.next || []).join("、") || "-",
-                      Array.from(new Set(materials.filter((row) => (row.slug || row.id) !== slug).map((row) => row.title)))
+                      Array.from(new Set(materials.filter((row) => (row.slug || row.id) !== slug && (row.topic || row.category || "") === (item.topic || item.category || "")).map((row) => row.title)))
                     )}
                     <td className="px-4 py-3">{item.member_only ? "是" : "否"}</td>
                     <td className="sticky right-0 bg-white px-4 py-3 shadow-[-8px_0_10px_-8px_rgba(60,50,40,0.25)]">
