@@ -250,10 +250,10 @@ export default function LoginForm() {
           </header>
 
           <div className="mt-7 grid grid-cols-2 rounded-xl bg-brand-gray p-1" aria-label="选择登录方式">
-            <button type="button" aria-pressed={method === "wechat"} onClick={() => selectMethod("wechat")} className={`flex h-11 cursor-pointer items-center justify-center gap-2 rounded-lg text-sm font-medium transition ${method === "wechat" ? "bg-white text-[#17633c] shadow-sm" : "text-neutral-500 hover:text-neutral-700"}`}>
-              <WechatMark className="h-4 w-4" />微信登录
+            <button type="button" aria-pressed={method === "wechat"} onClick={() => selectMethod("wechat")} className={`group flex h-11 cursor-pointer items-center justify-center gap-2 rounded-lg border text-sm font-semibold transition-all duration-200 hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.98] ${method === "wechat" ? "border-[#07c160]/20 bg-white text-[#07c160] shadow-[0_5px_14px_rgba(7,193,96,0.16),inset_0_1px_0_#fff] hover:shadow-[0_8px_18px_rgba(7,193,96,0.24),inset_0_1px_0_#fff]" : "border-transparent text-neutral-500 hover:border-[#07c160]/25 hover:bg-white hover:text-[#07c160] hover:shadow-[0_7px_16px_rgba(7,193,96,0.18),inset_0_1px_0_#fff]"}`}>
+              <WechatMark className="h-4 w-4 transition-transform duration-200 group-hover:scale-110" />微信登录
             </button>
-            <button type="button" aria-pressed={method === "email"} onClick={() => selectMethod("email")} className={`h-11 cursor-pointer rounded-lg text-sm font-medium transition ${method === "email" ? "bg-white text-brand-ink shadow-sm" : "text-neutral-500 hover:text-neutral-700"}`}>
+            <button type="button" aria-pressed={method === "email"} onClick={() => selectMethod("email")} className={`h-11 cursor-pointer rounded-lg border text-sm font-semibold transition-all duration-200 hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.98] ${method === "email" ? "border-[#9a4650]/20 bg-white text-[#9a4650] shadow-[0_5px_14px_rgba(154,70,80,0.16),inset_0_1px_0_#fff] hover:shadow-[0_8px_18px_rgba(154,70,80,0.24),inset_0_1px_0_#fff]" : "border-transparent text-neutral-500 hover:border-[#9a4650]/25 hover:bg-white hover:text-[#9a4650] hover:shadow-[0_7px_16px_rgba(154,70,80,0.18),inset_0_1px_0_#fff]"}`}>
               邮箱登录
             </button>
           </div>
