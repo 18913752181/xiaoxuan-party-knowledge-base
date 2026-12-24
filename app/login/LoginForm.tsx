@@ -319,7 +319,7 @@ export default function LoginForm({ modal = false, redirectTo = "", onSuccess }:
           {error ? <div role="alert" className="mt-4 rounded-xl border border-[#ead5d0] bg-[#fff5f2] px-4 py-3 text-sm leading-6 text-[#9a5245]">{error}</div> : null}
           {message ? <div className="mt-4 rounded-xl border border-[#cfe4d5] bg-[#f1f8f3] px-4 py-3 text-sm leading-6 text-brand-sageDark">{message}</div> : null}
 
-          <div className="mt-5 flex items-start gap-2.5 border-t border-brand-line pt-4 text-[13px] leading-6 text-neutral-600">
+          <div className="mt-5 flex items-start gap-2.5 text-[13px] leading-6 text-neutral-600">
             <input id="login-agreement" type="checkbox" checked={agreementAccepted} onChange={(event) => { setAgreementAccepted(event.target.checked); if (event.target.checked) setError(""); }} className="mt-1 h-4 w-4 shrink-0 cursor-pointer accent-[#9a4650] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#9a4650]/30 focus-visible:ring-offset-2" />
             <p>
               <label htmlFor="login-agreement" className="cursor-pointer">我已阅读并同意</label>
