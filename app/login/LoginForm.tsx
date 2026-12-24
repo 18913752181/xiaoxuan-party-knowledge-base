@@ -1,16 +1,23 @@
 "use client";
 
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import DesktopWechatLogin from "./DesktopWechatLogin";
 import { useRouter, useSearchParams } from "next/navigation";
+import DesktopWechatLogin from "./DesktopWechatLogin";
 import { useAuth } from "@/contexts/AuthContext";
 import { maskAccountEmail } from "@/lib/display";
 
-// 仅允许站内相对路径，防止开放重定向到外部站点。
 function safeRedirectPath(value: string | null) {
   if (!value) return "";
   return value.startsWith("/") && !value.startsWith("//") ? value : "";
+}
+
+function WechatMark({ className = "h-5 w-5" }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="currentColor" className={className} aria-hidden="true">
+      <path d="M9.5 4C5.36 4 2 6.91 2 10.5c0 2.02 1.15 3.83 2.93 5.02l-.73 2.56 2.9-1.52c.42.1.86.17 1.32.2-.12-.45-.19-.92-.19-1.42 0-3.26 3.13-5.9 7-5.9.24 0 .48.01.71.03C15.32 6.42 12.72 4 9.5 4zM7.3 8.35a.85.85 0 1 1 0 1.7.85.85 0 0 1 0-1.7zm4.4 0a.85.85 0 1 1 0 1.7.85.85 0 0 1 0-1.7zM15.5 11c-3.31 0-6 2.24-6 5s2.69 5 6 5c.62 0 1.22-.08 1.78-.23l2.47 1.3-.62-2.18A4.72 4.72 0 0 0 22 16c0-2.76-3.19-5-6.5-5zm-2.2 2.55a.75.75 0 1 1 0 1.5.75.75 0 0 1 0-1.5zm4.4 0a.75.75 0 1 1 0 1.5.75.75 0 0 1 0-1.5z" />
+    </svg>
+  );
 }
 
 export default function LoginForm() {
@@ -21,24 +28,27 @@ export default function LoginForm() {
   const [verifiedEmail, setVerifiedEmail] = useState("");
   const [verificationCode, setVerificationCode] = useState("");
   const [currentUser, setCurrentUser] = useState("");
+  const [environmentReady, setEnvironmentReady] = useState(false);
   const [inWechat, setInWechat] = useState(false);
+  const [method, setMethod] = useState<"wechat" | "email">("wechat");
+  const [wechatMode, setWechatMode] = useState<"qr" | "quick">("qr");
   const [showWechatOptions, setShowWechatOptions] = useState(false);
   const [useWechatName, setUseWechatName] = useState(false);
   const [useWechatAvatar, setUseWechatAvatar] = useState(false);
-  const [desktopBrowser, setDesktopBrowser] = useState(false);
-  const [desktopQrActive, setDesktopQrActive] = useState(false);
   const [agreementAccepted, setAgreementAccepted] = useState(false);
   const [loading, setLoading] = useState<"send" | "verify" | "logout" | "">("");
   const [countdown, setCountdown] = useState(0);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  const profileDialogRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    // 微信内展示“微信一键登录”；带回的错误参数直接提示
-    const userAgent = window.navigator.userAgent;
-    const wechat = /MicroMessenger/i.test(userAgent);
+    const wechat = /MicroMessenger/i.test(window.navigator.userAgent);
+    const mobile = /Android|iPhone|iPad|iPod|Mobile/i.test(window.navigator.userAgent);
     setInWechat(wechat);
-    setDesktopBrowser(!wechat && !/Android|iPhone|iPad|iPod|Mobile/i.test(userAgent));
+    setMethod(wechat || !mobile ? "wechat" : "email");
+    setWechatMode(wechat ? "quick" : "qr");
+    setEnvironmentReady(true);
     if (searchParams.get("wxlogin") === "error") {
       setError(searchParams.get("reason") || "微信登录失败，请重试或使用邮箱登录。");
     }
@@ -49,9 +59,6 @@ export default function LoginForm() {
       const data = await response.json();
       const loggedInEmail = data.user?.email || "";
       setCurrentUser(loggedInEmail);
-
-      // 已登录用户带着 redirect 参数来到登录页（例如从支付页跳转），
-      // 直接送回目标页面，避免“支付页提示未登录 → 登录页提示已登录”的死循环。
       const target = safeRedirectPath(searchParams.get("redirect"));
       if (loggedInEmail && target) {
         await refreshProfile();
@@ -72,17 +79,56 @@ export default function LoginForm() {
     return () => window.clearInterval(timer);
   }, [countdown]);
 
+  useEffect(() => {
+    if (!showWechatOptions) return;
+    const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const frame = requestAnimationFrame(() => profileDialogRef.current?.querySelector<HTMLElement>("input")?.focus());
+
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        setShowWechatOptions(false);
+        return;
+      }
+      if (event.key !== "Tab" || !profileDialogRef.current) return;
+      const controls = Array.from(profileDialogRef.current.querySelectorAll<HTMLElement>("button:not([disabled]), input:not([disabled]), a[href]"));
+      const first = controls[0];
+      const last = controls[controls.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last?.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first?.focus();
+      }
+    }
+
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      cancelAnimationFrame(frame);
+      document.removeEventListener("keydown", onKeyDown);
+      document.body.style.overflow = previousOverflow;
+      previousFocus?.focus();
+    };
+  }, [showWechatOptions]);
+
   function requireAgreement() {
     if (agreementAccepted) return true;
     setError("请先阅读并勾选同意《小宣资料库用户服务协议》和《隐私政策》。");
     return false;
   }
 
+  function selectMethod(nextMethod: "wechat" | "email") {
+    setMethod(nextMethod);
+    setError("");
+    setMessage("");
+  }
+
   async function sendCode() {
     setError("");
     setMessage("");
     const normalizedEmail = email.trim().toLowerCase();
-
     if (!requireAgreement()) return;
     if (!normalizedEmail) {
       setError("请输入邮箱地址。");
@@ -92,7 +138,6 @@ export default function LoginForm() {
     setLoading("send");
     let response: Response;
     try {
-      // 25 秒前端兜底超时：任何网络挂起都不能让按钮永远停在“发送中”
       response = await fetch("/api/auth/send-code", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -105,13 +150,11 @@ export default function LoginForm() {
       return;
     }
     setLoading("");
-
     if (!response.ok) {
       const result = await response.json().catch(() => ({}));
       setError(result.error || "发送验证码失败。");
       return;
     }
-
     setVerifiedEmail(normalizedEmail);
     setVerificationCode("");
     setCountdown(60);
@@ -120,12 +163,10 @@ export default function LoginForm() {
 
   async function verifyCode(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (desktopQrActive) return;
     setError("");
     setMessage("");
     const normalizedEmail = email.trim().toLowerCase();
     const token = verificationCode.trim();
-
     if (!requireAgreement()) return;
     if (!verifiedEmail) {
       setError("请先发送邮箱验证码。");
@@ -147,18 +188,14 @@ export default function LoginForm() {
       body: JSON.stringify({ email: verifiedEmail, token, agreementAccepted: true })
     });
     setLoading("");
-
     const data = await response.json().catch(() => ({}));
     if (!response.ok) {
       setError(data.error || "验证码错误或已失效。");
       return;
     }
-
     setCurrentUser(data.user?.email || verifiedEmail);
-    // 登录成功后立即刷新全局登录状态，确保支付页等页面立刻识别已登录。
     await refreshProfile();
-    const redirectTo = safeRedirectPath(searchParams.get("redirect")) || "/user";
-    router.push(redirectTo);
+    router.push(safeRedirectPath(searchParams.get("redirect")) || "/user");
     router.refresh();
   }
 
@@ -168,19 +205,20 @@ export default function LoginForm() {
     setLoading("logout");
     const response = await fetch("/api/auth/logout", { method: "POST" });
     setLoading("");
-
     if (!response.ok) {
       setError("退出失败，请稍后重试。");
       return;
     }
-
     setCurrentUser("");
     setMessage("已退出登录。");
   }
 
   function startWechatLogin() {
     setError("");
-    if (!requireAgreement()) return;
+    if (!requireAgreement()) {
+      setShowWechatOptions(false);
+      return;
+    }
     const target = safeRedirectPath(searchParams.get("redirect")) || "/user";
     const params = new URLSearchParams({ return: target, agreement: "1" });
     if (useWechatName) params.set("name", "1");
@@ -188,187 +226,133 @@ export default function LoginForm() {
     window.location.href = `/api/auth/wechat?${params}`;
   }
 
+  const returnTo = safeRedirectPath(searchParams.get("redirect")) || "/user";
+
   return (
-    <section className="mx-auto max-w-5xl px-5 py-14 lg:px-8">
-      <div className="grid gap-8 lg:grid-cols-[0.9fr_1.1fr] lg:items-start">
-        <div>
-          <p className="text-sm font-medium tracking-[0.18em] text-[#9a4650]">登录 / 注册</p>
-          <h1 className="mt-3 text-2xl font-semibold text-brand-ink">登录小宣资料库</h1>
-          <p className="mt-5 text-base leading-8 text-neutral-600">
-            电脑可使用微信扫码登录；手机微信内可一键登录，也可以使用邮箱验证码。
-            新用户首次登录会自动创建账号，无需设置和记忆密码；已有邮箱账号的会员权益不受影响。
-          </p>
-        </div>
+    <section className="mx-auto w-full max-w-[430px] px-5 py-10 sm:py-14">
+      {currentUser ? (
+        <section className="rounded-2xl border border-brand-line bg-white p-7 text-center shadow-soft">
+          <p className="text-sm font-medium text-brand-sageDark">当前已登录</p>
+          <h1 className="mt-3 text-2xl font-semibold text-brand-ink">小宣资料库</h1>
+          <p className="mt-4 break-all text-base font-medium text-neutral-700">{maskAccountEmail(currentUser)}</p>
+          <p className="mt-3 text-sm leading-7 text-neutral-600">登录状态将自动保留，下次进入无需再次验证。</p>
+          {message ? <p className="mt-4 text-sm text-brand-sageDark">{message}</p> : null}
+          <button type="button" onClick={logout} disabled={Boolean(loading)} className="mt-6 h-12 w-full cursor-pointer rounded-xl border border-brand-line bg-white font-medium text-neutral-600 transition hover:text-[#8d2f32] disabled:cursor-not-allowed disabled:opacity-60">
+            {loading === "logout" ? "正在退出..." : "退出登录"}
+          </button>
+        </section>
+      ) : (
+        <form onSubmit={verifyCode} className="rounded-2xl border border-brand-line bg-white p-6 shadow-soft sm:p-8">
+          <header className="text-center">
+            <h1 className="text-2xl font-semibold text-brand-ink">登录小宣资料库</h1>
+            <p className="mt-2 text-sm leading-6 text-neutral-500">新用户验证后自动注册，无需设置密码</p>
+          </header>
 
-        {currentUser ? (
-          <section className="rounded-2xl border border-[#cfe4d5] bg-[#f1f8f3] p-6 shadow-soft">
-            <p className="text-sm text-brand-sageDark">当前已登录</p>
-            <p className="mt-2 break-all text-base font-medium text-neutral-700">{maskAccountEmail(currentUser)}</p>
-            <p className="mt-3 text-sm leading-7 text-neutral-600">登录状态将自动保留，下次进入无需再次验证。</p>
-            <button
-              type="button"
-              onClick={logout}
-              disabled={Boolean(loading)}
-              className="mt-6 h-12 w-full rounded-full border border-brand-line bg-white font-medium text-neutral-600 transition hover:text-[#8d2f32] disabled:cursor-not-allowed disabled:opacity-60"
-            >
-              {loading === "logout" ? "正在退出..." : "退出登录"}
+          <div className="mt-7 grid grid-cols-2 rounded-xl bg-brand-gray p-1" aria-label="选择登录方式">
+            <button type="button" aria-pressed={method === "wechat"} onClick={() => selectMethod("wechat")} className={`flex h-11 cursor-pointer items-center justify-center gap-2 rounded-lg text-sm font-medium transition ${method === "wechat" ? "bg-white text-[#17633c] shadow-sm" : "text-neutral-500 hover:text-neutral-700"}`}>
+              <WechatMark className="h-4 w-4" />微信登录
             </button>
-          </section>
-        ) : null}
-
-        <form onSubmit={verifyCode} className={`rounded-2xl border border-brand-line bg-white p-6 shadow-soft ${currentUser ? "hidden" : ""}`}>
-          {currentUser ? (
-            <div className="mb-5 rounded-xl border border-[#cfe4d5] bg-[#f1f8f3] px-4 py-3 text-sm text-brand-sageDark">
-              当前已登录：{maskAccountEmail(currentUser)}
-            </div>
-          ) : null}
-
-          <div className="mb-6 flex items-start gap-2.5 text-sm leading-6 text-neutral-600">
-            <input
-              id="login-agreement"
-              type="checkbox"
-              checked={agreementAccepted}
-              onChange={(event) => {
-                setAgreementAccepted(event.target.checked);
-                if (event.target.checked) setError("");
-              }}
-              className="mt-1 h-4 w-4 shrink-0 cursor-pointer accent-[#9a4650] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#9a4650]/30 focus-visible:ring-offset-2"
-            />
-            <p>
-              <label htmlFor="login-agreement" className="cursor-pointer">我已阅读并同意</label>
-              <Link href="/terms" target="_blank" className="mx-1 font-medium text-[#9a4650] underline decoration-[#9a4650]/35 underline-offset-4 hover:decoration-[#9a4650]">《小宣资料库用户服务协议》</Link>
-              和
-              <Link href="/privacy" target="_blank" className="ml-1 font-medium text-[#9a4650] underline decoration-[#9a4650]/35 underline-offset-4 hover:decoration-[#9a4650]">《隐私政策》</Link>
-            </p>
+            <button type="button" aria-pressed={method === "email"} onClick={() => selectMethod("email")} className={`h-11 cursor-pointer rounded-lg text-sm font-medium transition ${method === "email" ? "bg-white text-brand-ink shadow-sm" : "text-neutral-500 hover:text-neutral-700"}`}>
+              邮箱登录
+            </button>
           </div>
 
-          {inWechat ? (
-            <>
-              <button
-                type="button"
-                aria-expanded={showWechatOptions}
-                aria-controls="wechat-registration-options"
-                onClick={() => setShowWechatOptions((open) => !open)}
-                className={`flex h-12 w-full items-center justify-center gap-2.5 rounded-full font-medium transition active:scale-[0.99] ${showWechatOptions ? "bg-[#eaf7ef] text-[#17633c]" : "bg-[#07c160] text-white shadow-[0_8px_20px_rgba(7,193,96,0.28)] hover:bg-[#06ad56]"}`}
-              >
-                <span className="flex h-6 w-6 items-center justify-center rounded-full bg-white/20">
-                  <svg viewBox="0 0 24 24" fill="currentColor" className="h-4 w-4" aria-hidden="true">
-                    <path d="M9.5 4C5.36 4 2 6.91 2 10.5c0 2.02 1.15 3.83 2.93 5.02l-.73 2.56 2.9-1.52c.42.1.86.17 1.32.2-.12-.45-.19-.92-.19-1.42 0-3.26 3.13-5.9 7-5.9.24 0 .48.01.71.03C15.32 6.42 12.72 4 9.5 4zM7.3 8.35a.85.85 0 1 1 0 1.7.85.85 0 0 1 0-1.7zm4.4 0a.85.85 0 1 1 0 1.7.85.85 0 0 1 0-1.7zM15.5 11c-3.31 0-6 2.24-6 5s2.69 5 6 5c.62 0 1.22-.08 1.78-.23l2.47 1.3-.62-2.18A4.72 4.72 0 0 0 22 16c0-2.76-3.19-5-6.5-5zm-2.2 2.55a.75.75 0 1 1 0 1.5.75.75 0 0 1 0-1.5zm4.4 0a.75.75 0 1 1 0 1.5.75.75 0 0 1 0-1.5z" />
-                  </svg>
-                </span>
-                微信登录 / 注册
-              </button>
-              <div id="wechat-registration-options" hidden={!showWechatOptions} className="mt-4">
-                <fieldset className="rounded-xl border border-brand-line px-4 py-2">
-                  <legend className="px-1 text-sm font-medium text-brand-ink">首次注册时的资料（选填）</legend>
-                  <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm text-neutral-700">
-                    <input type="checkbox" checked={useWechatName} onChange={(event) => setUseWechatName(event.target.checked)} className="h-4 w-4 accent-[#07a954]" />
-                    使用微信名称
-                  </label>
-                  <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm text-neutral-700">
-                    <input type="checkbox" checked={useWechatAvatar} onChange={(event) => setUseWechatAvatar(event.target.checked)} className="h-4 w-4 accent-[#07a954]" />
-                    使用微信头像
-                  </label>
-                  <p className="pb-2 text-xs leading-5 text-neutral-600">未勾选或微信未提供的项目会使用默认资料。已有账号的资料保持原样。</p>
-                </fieldset>
-                <button
-                  type="button"
-                  onClick={startWechatLogin}
-                  className="mt-3 h-12 w-full rounded-full bg-[#07c160] font-medium text-white transition hover:bg-[#06ad56] active:scale-[0.99]"
-                >
-                  继续微信登录
+          <div className="mt-6 min-h-[260px]">
+            {!environmentReady ? <p className="py-20 text-center text-sm text-neutral-500">正在准备登录方式…</p> : null}
+
+            {environmentReady && method === "wechat" && wechatMode === "qr" ? (
+              <div>
+                <DesktopWechatLogin returnTo={returnTo} disabled={Boolean(loading)} agreementAccepted={agreementAccepted} autoStart />
+                {inWechat ? (
+                  <button type="button" onClick={() => { setWechatMode("quick"); setError(""); }} className="mx-auto flex min-h-11 cursor-pointer items-center justify-center px-4 text-sm font-medium text-[#17633c] underline decoration-[#17633c]/30 underline-offset-4 hover:decoration-[#17633c]">
+                    使用微信快捷登录
+                  </button>
+                ) : null}
+              </div>
+            ) : null}
+
+            {environmentReady && method === "wechat" && wechatMode === "quick" ? (
+              <div className="text-center">
+                <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-[#07c160] text-white shadow-[0_8px_20px_rgba(7,193,96,0.2)]"><WechatMark className="h-8 w-8" /></span>
+                <h2 className="mt-5 text-xl font-semibold text-brand-ink">使用微信快捷登录</h2>
+                <p className="mt-2 text-sm leading-6 text-neutral-500">授权后自动登录或注册小宣资料库</p>
+                <button type="button" onClick={startWechatLogin} className="mt-7 flex h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#07c160] font-medium text-white transition hover:bg-[#06ad56] active:scale-[0.99]">
+                  <WechatMark />微信快捷登录
+                </button>
+                <button type="button" onClick={() => setShowWechatOptions(true)} className="mt-3 min-h-11 cursor-pointer px-3 text-sm text-neutral-600 underline decoration-neutral-300 underline-offset-4 hover:text-[#17633c]">
+                  选择微信昵称、头像
+                </button>
+                <div className="mt-3">
+                  <button type="button" onClick={() => { setWechatMode("qr"); setError(""); }} className="min-h-11 cursor-pointer px-3 text-sm text-neutral-500 hover:text-neutral-700">使用二维码登录</button>
+                </div>
+              </div>
+            ) : null}
+
+            {environmentReady && method === "email" ? (
+              <div>
+                <label className="block text-sm font-medium text-neutral-700">
+                  邮箱
+                  <div className="mt-2 flex gap-2">
+                    <input type="email" required value={email} onChange={(event) => setEmail(event.target.value)} className="h-12 min-w-0 flex-1 rounded-xl border border-brand-line bg-white px-4 outline-none transition focus:border-[#b77b80] focus:ring-2 focus:ring-[#b77b80]/20" placeholder="name@example.com" />
+                    <button type="button" onClick={sendCode} disabled={Boolean(loading) || countdown > 0} className="shrink-0 cursor-pointer rounded-xl bg-[#9a4650] px-4 text-sm font-medium text-white transition hover:bg-[#7d3540] disabled:cursor-not-allowed disabled:opacity-60">
+                      {loading === "send" ? "发送中..." : countdown > 0 ? `${countdown} 秒` : "发送验证码"}
+                    </button>
+                  </div>
+                </label>
+                <label className="mt-5 block text-sm font-medium text-neutral-700">
+                  邮箱验证码
+                  <input type="text" required inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={verificationCode} onChange={(event) => setVerificationCode(event.target.value.replace(/\D/g, "").slice(0, 6))} className="mt-2 h-12 w-full rounded-xl border border-brand-line bg-white px-4 outline-none transition focus:border-[#b77b80] focus:ring-2 focus:ring-[#b77b80]/20" placeholder="请输入 6 位验证码" />
+                </label>
+                <button type="submit" disabled={Boolean(loading)} className="mt-6 h-12 w-full cursor-pointer rounded-xl bg-[#9a4650] font-medium text-white transition hover:bg-[#7d3540] disabled:cursor-not-allowed disabled:opacity-60">
+                  {loading === "verify" ? "正在验证..." : "验证并登录"}
                 </button>
               </div>
-              {!showWechatOptions ? <p className="mt-2.5 text-center text-xs leading-6 text-neutral-400">
-                无需输入邮箱，授权后自动登录 / 注册
-              </p> : null}
-              <div className="my-6 flex items-center gap-4 text-[11px] tracking-[0.2em] text-neutral-300">
-                <span className="h-px flex-1 bg-[#eee9e0]" />
-                或使用邮箱验证码
-                <span className="h-px flex-1 bg-[#eee9e0]" />
-              </div>
-            </>
-          ) : null}
+            ) : null}
+          </div>
 
-          {desktopBrowser && !inWechat ? (
-            <DesktopWechatLogin returnTo={safeRedirectPath(searchParams.get("redirect")) || "/user"} disabled={Boolean(loading)} agreementAccepted={agreementAccepted} onActiveChange={setDesktopQrActive} />
-          ) : null}
+          {error ? <div role="alert" className="mt-4 rounded-xl border border-[#ead5d0] bg-[#fff5f2] px-4 py-3 text-sm leading-6 text-[#9a5245]">{error}</div> : null}
+          {message ? <div className="mt-4 rounded-xl border border-[#cfe4d5] bg-[#f1f8f3] px-4 py-3 text-sm leading-6 text-brand-sageDark">{message}</div> : null}
 
-          <fieldset disabled={desktopQrActive} className="disabled:opacity-60">
-          <label className="block text-sm text-neutral-600">
-            邮箱
-            <div className="mt-2 flex gap-2">
-              <input
-                type="email"
-                required
-                value={email}
-                onChange={(event) => setEmail(event.target.value)}
-                className="h-12 min-w-0 flex-1 rounded-xl border border-brand-line bg-white px-4 outline-none transition focus:border-[#b77b80] focus:ring-2 focus:ring-[#b77b80]/20"
-                placeholder="name@example.com"
-              />
-              <button
-                type="button"
-                onClick={sendCode}
-                disabled={Boolean(loading) || countdown > 0}
-                className="shrink-0 rounded-xl bg-[#9a4650] px-4 text-sm font-medium text-white transition hover:bg-[#7d3540] disabled:cursor-not-allowed disabled:opacity-60"
-              >
-                {loading === "send" ? "发送中..." : countdown > 0 ? `${countdown} 秒` : "发送验证码"}
-              </button>
-            </div>
-          </label>
-
-          <label className="mt-4 block text-sm text-neutral-600">
-            邮箱验证码
-            <input
-              type="text"
-              required
-              inputMode="numeric"
-              autoComplete="one-time-code"
-              maxLength={6}
-              value={verificationCode}
-              onChange={(event) => setVerificationCode(event.target.value.replace(/\D/g, "").slice(0, 6))}
-              className="mt-2 h-12 w-full rounded-xl border border-brand-line bg-white px-4 tracking-normal outline-none transition focus:border-[#b77b80] focus:ring-2 focus:ring-[#b77b80]/20"
-              placeholder="请输入6位验证码"
-            />
-          </label>
-
-          {error ? (
-            <div className="mt-5 rounded-xl border border-[#ead5d0] bg-[#fff5f2] px-4 py-3 text-sm leading-7 text-[#9a5245]">
-              {error}
-            </div>
-          ) : null}
-
-          {message ? (
-            <div className="mt-5 rounded-xl border border-[#cfe4d5] bg-[#f1f8f3] px-4 py-3 text-sm leading-7 text-brand-sageDark">
-              {message}
-            </div>
-          ) : null}
-
-          <button
-            type="submit"
-            disabled={Boolean(loading)}
-            className={`mt-6 h-12 w-full rounded-full font-medium transition disabled:cursor-not-allowed disabled:opacity-60 ${
-              inWechat
-                ? "border border-[#9a4650]/45 bg-white text-[#9a4650] hover:bg-[#faf5f4]"
-                : "bg-[#9a4650] text-white hover:bg-[#7d3540]"
-            }`}
-          >
-            {loading === "verify" ? "正在验证..." : "验证并登录"}
-          </button>
-          </fieldset>
-
-          {currentUser ? (
-            <button
-              type="button"
-              onClick={logout}
-              disabled={Boolean(loading)}
-              className="mt-3 h-12 w-full rounded-full border border-brand-line bg-brand-gray font-medium text-neutral-600 transition hover:text-[#8d2f32] disabled:cursor-not-allowed disabled:opacity-60"
-            >
-              {loading === "logout" ? "正在退出..." : "退出登录"}
-            </button>
-          ) : null}
+          <div className="mt-6 flex items-start gap-2.5 border-t border-brand-line pt-5 text-[13px] leading-6 text-neutral-600">
+            <input id="login-agreement" type="checkbox" checked={agreementAccepted} onChange={(event) => { setAgreementAccepted(event.target.checked); if (event.target.checked) setError(""); }} className="mt-1 h-4 w-4 shrink-0 cursor-pointer accent-[#9a4650] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#9a4650]/30 focus-visible:ring-offset-2" />
+            <p>
+              <label htmlFor="login-agreement" className="cursor-pointer">我已阅读并同意</label>
+              <Link href="/terms" target="_blank" rel="noopener noreferrer" className="mx-1 font-medium text-[#9a4650] underline decoration-[#9a4650]/35 underline-offset-4 hover:decoration-[#9a4650]">《用户服务协议》</Link>
+              和
+              <Link href="/privacy" target="_blank" rel="noopener noreferrer" className="ml-1 font-medium text-[#9a4650] underline decoration-[#9a4650]/35 underline-offset-4 hover:decoration-[#9a4650]">《隐私政策》</Link>
+            </p>
+          </div>
         </form>
-      </div>
+      )}
+
+      {showWechatOptions ? (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-neutral-950/35 p-5" onMouseDown={(event) => { if (event.target === event.currentTarget) setShowWechatOptions(false); }}>
+          <div ref={profileDialogRef} role="dialog" aria-modal="true" aria-labelledby="wechat-profile-title" className="w-full max-w-sm rounded-2xl border border-brand-line bg-white p-6 shadow-2xl">
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <p className="text-sm text-neutral-500">小宣资料库申请使用</p>
+                <h2 id="wechat-profile-title" className="mt-2 text-xl font-semibold text-brand-ink">你的微信昵称、头像</h2>
+              </div>
+              <button type="button" aria-label="关闭昵称头像选择" onClick={() => setShowWechatOptions(false)} className="flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full text-2xl font-light text-neutral-500 transition hover:bg-brand-gray hover:text-brand-ink">×</button>
+            </div>
+            <fieldset className="mt-5 space-y-2">
+              <label className="flex min-h-12 cursor-pointer items-center gap-3 rounded-xl border border-brand-line px-4 text-sm text-neutral-700">
+                <input type="checkbox" checked={useWechatName} onChange={(event) => setUseWechatName(event.target.checked)} className="h-4 w-4 accent-[#07a954]" />
+                使用微信昵称
+              </label>
+              <label className="flex min-h-12 cursor-pointer items-center gap-3 rounded-xl border border-brand-line px-4 text-sm text-neutral-700">
+                <input type="checkbox" checked={useWechatAvatar} onChange={(event) => setUseWechatAvatar(event.target.checked)} className="h-4 w-4 accent-[#07a954]" />
+                使用微信头像
+              </label>
+            </fieldset>
+            <p className="mt-3 text-xs leading-5 text-neutral-500">仅首次注册时应用，已有账号资料不会被覆盖。不选择也可以继续登录。</p>
+            <div className="mt-6 grid grid-cols-2 gap-3">
+              <button type="button" onClick={() => setShowWechatOptions(false)} className="h-11 cursor-pointer rounded-xl bg-brand-gray px-4 text-sm font-medium text-neutral-600 transition hover:bg-neutral-100">取消</button>
+              <button type="button" onClick={startWechatLogin} className="h-11 cursor-pointer rounded-xl bg-[#07c160] px-4 text-sm font-medium text-white transition hover:bg-[#06ad56]">允许并登录</button>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </section>
   );
 }

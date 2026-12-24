@@ -8,16 +8,22 @@ const endpoint = "/api/auth/wechat/qr";
 
 async function send(action: string, values: Record<string, string | boolean> = {}, signal?: AbortSignal) {
   const response = await fetch(endpoint, {
-    method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ action, ...values }), cache: "no-store", signal
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ action, ...values }),
+    cache: "no-store",
+    signal
   });
   const data = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(data.error || "微信登录暂不可用，请稍后重试。");
   return data;
 }
 
-export default function DesktopWechatLogin({ returnTo, disabled, agreementAccepted, onActiveChange }: {
-  returnTo: string; disabled: boolean; agreementAccepted: boolean; onActiveChange: (active: boolean) => void;
+export default function DesktopWechatLogin({ returnTo, disabled, agreementAccepted, autoStart = false }: {
+  returnTo: string;
+  disabled: boolean;
+  agreementAccepted: boolean;
+  autoStart?: boolean;
 }) {
   const [challenge, setChallenge] = useState<Challenge | null>(null);
   const [starting, setStarting] = useState(false);
@@ -31,7 +37,6 @@ export default function DesktopWechatLogin({ returnTo, disabled, agreementAccept
       return;
     }
     setStarting(true);
-    onActiveChange(true);
     setStatus("");
     setChallenge(null);
     try {
@@ -41,11 +46,16 @@ export default function DesktopWechatLogin({ returnTo, disabled, agreementAccept
       setStatus("pending");
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "二维码生成失败，请重试。");
-      onActiveChange(false);
     } finally {
       setStarting(false);
     }
   }
+
+  useEffect(() => {
+    if (autoStart && agreementAccepted) void start();
+    // 仅在进入扫码方式或首次同意协议后自动生成，手动刷新仍使用下方按钮。
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoStart, agreementAccepted]);
 
   async function cancel() {
     if (challenge) {
@@ -57,13 +67,12 @@ export default function DesktopWechatLogin({ returnTo, disabled, agreementAccept
         }
         if (data.status === "claiming") return;
       } catch {
-        // Stop local polling. The short-lived challenge expires on the server.
+        // 停止本地轮询，短期凭证会在服务端自动过期。
       }
     }
     setChallenge(null);
     setStatus("");
     setError("");
-    onActiveChange(false);
   }
 
   useEffect(() => {
@@ -98,7 +107,10 @@ export default function DesktopWechatLogin({ returnTo, disabled, agreementAccept
       timer = setTimeout(check, 2000);
     }
     void check();
-    return () => { controller.abort(); clearTimeout(timer); };
+    return () => {
+      controller.abort();
+      clearTimeout(timer);
+    };
   }, [challenge]);
 
   const ended = ["expired", "cancelled", "failed"].includes(status);
@@ -109,24 +121,29 @@ export default function DesktopWechatLogin({ returnTo, disabled, agreementAccept
           status === "failed" ? "微信登录失败，请重新扫码" : "使用手机微信扫一扫";
 
   return (
-    <div className="mb-6">
-      <button type="button" onClick={start} disabled={disabled || starting || status === "claiming"} className="flex h-12 w-full items-center justify-center gap-2.5 rounded-full bg-[#07c160] font-medium text-white shadow-[0_8px_20px_rgba(7,193,96,0.22)] transition hover:bg-[#06ad56] disabled:cursor-not-allowed disabled:opacity-60">
-        {starting ? "正在加载二维码…" : challenge ? "刷新微信登录二维码" : "微信扫码登录"}
-      </button>
+    <div className="text-center">
+      <h2 className="text-lg font-semibold text-brand-ink">使用微信扫码登录</h2>
       {challenge ? (
-        <div className="mt-4 rounded-2xl border border-[#d9eee0] bg-[#f7fcf8] px-5 py-5 text-center">
-          {!ended ? <Image src={challenge.qr} alt="微信扫码登录二维码" width={220} height={220} unoptimized className="mx-auto h-[220px] w-[220px] rounded-xl bg-white" /> : null}
+        <div className="mt-4">
+          {!ended ? <Image src={challenge.qr} alt="微信扫码登录二维码" width={208} height={208} unoptimized className="mx-auto h-[208px] w-[208px] rounded-lg bg-white" /> : null}
           <p className="mt-3 text-sm font-medium text-[#17633c]">{label}</p>
-          {!ended ? <p className="mt-2 text-sm text-neutral-600">配对码 <strong className="ml-1 tracking-[0.14em] text-[#17633c]">{challenge.checkCode}</strong><span className="mt-1 block text-xs">请在微信内核对配对码并确认</span></p> : null}
-          <button type="button" onClick={cancel} disabled={status === "claiming"} className="mt-3 text-sm text-neutral-500 underline disabled:opacity-40">使用邮箱登录</button>
+          {!ended ? <p className="mt-2 text-sm text-neutral-600">配对码 <strong className="ml-1 tracking-[0.14em] text-[#17633c]">{challenge.checkCode}</strong><span className="mt-1 block text-xs leading-5">请在微信内核对配对码并确认</span></p> : null}
+          <div className="mt-3 flex items-center justify-center gap-5">
+            <button type="button" onClick={start} disabled={disabled || starting || status === "claiming"} className="min-h-11 cursor-pointer px-2 text-sm font-medium text-[#17633c] underline decoration-[#17633c]/30 underline-offset-4 hover:decoration-[#17633c] disabled:cursor-not-allowed disabled:opacity-50">
+              {starting ? "正在刷新…" : "刷新二维码"}
+            </button>
+            <button type="button" onClick={cancel} disabled={status === "claiming"} className="min-h-11 cursor-pointer px-2 text-sm text-neutral-500 hover:text-neutral-700 disabled:opacity-40">取消扫码</button>
+          </div>
         </div>
-      ) : <p className="mt-2.5 text-center text-xs leading-6 text-neutral-500">扫码后，手机和电脑使用同一微信账号</p>}
-      {error ? <p role="alert" className="mt-2 text-sm text-[#9a5245]">{error}</p> : null}
-      <div className="my-6 flex items-center gap-4 text-[11px] tracking-[0.2em] text-neutral-300">
-        <span className="h-px flex-1 bg-[#eee9e0]" />
-        或使用邮箱验证码
-        <span className="h-px flex-1 bg-[#eee9e0]" />
-      </div>
+      ) : (
+        <div className="mt-5">
+          <button type="button" onClick={start} disabled={disabled || starting} className="flex h-12 w-full cursor-pointer items-center justify-center rounded-xl bg-[#07c160] font-medium text-white transition hover:bg-[#06ad56] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60">
+            {starting ? "正在生成二维码…" : "微信扫码登录"}
+          </button>
+          <p className="mt-3 text-xs leading-5 text-neutral-500">勾选下方协议后自动生成二维码</p>
+        </div>
+      )}
+      {error ? <p role="alert" className="mt-3 text-sm leading-6 text-[#9a5245]">{error}</p> : null}
     </div>
   );
 }
