@@ -19,10 +19,11 @@ async function send(action: string, values: Record<string, string | boolean> = {
   return data;
 }
 
-export default function DesktopWechatLogin({ returnTo, disabled, agreementAccepted }: {
+export default function DesktopWechatLogin({ returnTo, disabled, agreementAccepted, onSuccess }: {
   returnTo: string;
   disabled: boolean;
   agreementAccepted: boolean;
+  onSuccess?: () => void;
 }) {
   const [challenge, setChallenge] = useState<Challenge | null>(null);
   const [starting, setStarting] = useState(false);
@@ -62,7 +63,8 @@ export default function DesktopWechatLogin({ returnTo, disabled, agreementAccept
       try {
         const data = await send("cancel", { id: challenge.id });
         if (data.status === "completed" && data.returnTo) {
-          window.location.replace(data.returnTo);
+          if (onSuccess) onSuccess();
+          else window.location.replace(data.returnTo);
           return;
         }
         if (data.status === "claiming") return;
@@ -93,7 +95,8 @@ export default function DesktopWechatLogin({ returnTo, disabled, agreementAccept
         if (controller.signal.aborted) return;
         failures = 0;
         if (data.status === "completed" && data.returnTo) {
-          window.location.replace(data.returnTo);
+          if (onSuccess) onSuccess();
+          else window.location.replace(data.returnTo);
           return;
         }
         confirmed = confirmed || data.status === "approved" || data.status === "claiming";
@@ -111,7 +114,7 @@ export default function DesktopWechatLogin({ returnTo, disabled, agreementAccept
       controller.abort();
       clearTimeout(timer);
     };
-  }, [challenge]);
+  }, [challenge, onSuccess]);
 
   const ended = ["expired", "cancelled", "failed"].includes(status);
   const label = status === "scanned" ? "已扫码，请在手机上确认登录" :

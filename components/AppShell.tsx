@@ -2,6 +2,7 @@
 
 import { useEffect } from "react";
 import { AuthProvider } from "@/contexts/AuthContext";
+import LoginModal from "@/components/LoginModal";
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   useEffect(() => {
@@ -14,5 +15,5 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
-  return <AuthProvider>{children}</AuthProvider>;
+  return <AuthProvider>{children}<LoginModal /></AuthProvider>;
 }

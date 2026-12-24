@@ -8,6 +8,7 @@ import { getArticleSlug, listMyFavorites, toggleFavorite } from "@/lib/favorites
 import { formatDisplayDay } from "@/lib/format-date";
 import type { Material } from "@/lib/types";
 import SupportCard, { shouldShowSupportCard } from "@/components/SupportCard";
+import { openLoginModal } from "@/components/LoginModal";
 
 function blocks(text?: string) {
   if (!text) return null;
@@ -130,8 +131,7 @@ export function MaterialDetailClient({ initialMaterial, previousLinks, nextLinks
       }
       setMessage(result.error || "下载失败。");
       if (result.needsLogin) {
-        const here = `${window.location.pathname}${window.location.search}`;
-        window.setTimeout(() => router.push(`/login?redirect=${encodeURIComponent(here)}`), 800);
+        window.setTimeout(openLoginModal, 300);
       }
       return;
     }

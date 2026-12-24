@@ -11,6 +11,7 @@ import { FileTypeIcon } from "@/components/FileTypeIcon";
 import { DimmoCompanion } from "@/components/DimmoCompanion";
 import { useMaterialAccess } from "@/components/useMaterialAccess";
 import SupportCard, { shouldShowSupportCard } from "@/components/SupportCard";
+import { openLoginModal } from "@/components/LoginModal";
 
 const topicAllOption = "全部专题";
 const preferredTopics = ["发展党员", "主题党日", "换届选举", "三会一课", "组织生活会", "支部建设"];
@@ -218,8 +219,7 @@ export function ResourceLibrary({
       }
       setMessage(result.error || "下载失败。");
       if (result.needsLogin) {
-        const here = `${window.location.pathname}${window.location.search}`;
-        window.setTimeout(() => router.push(`/login?redirect=${encodeURIComponent(here)}`), 800);
+        window.setTimeout(openLoginModal, 300);
       }
       return;
     }
@@ -272,8 +272,7 @@ export function ResourceLibrary({
       }
 
       if (loginFailure) {
-        const here = `${window.location.pathname}${window.location.search}`;
-        window.setTimeout(() => router.push(`/login?redirect=${encodeURIComponent(here)}`), 800);
+        window.setTimeout(openLoginModal, 300);
       }
     } catch {
       setMessage("资料打包失败，请稍后重试。");

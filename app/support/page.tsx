@@ -1,8 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useState } from "react";
+import { openLoginModal } from "@/components/LoginModal";
 
 const PRESET_AMOUNTS = [3, 6, 10, 20];
 const INTENT_KEY = "xiaoxuan_donate_intent";
@@ -25,8 +26,7 @@ function invokeWechatBridge(payParams: PayParams, onSuccess: () => void, onCance
 }
 
 function SupportPageInner() {
-  const router = useRouter();
-  const searchParams = useSearchParams();
+   const searchParams = useSearchParams();
   const sourceSlug = searchParams.get("from") || "";
   const sourceTitle = searchParams.get("title") || "";
 
@@ -88,7 +88,7 @@ function SupportPageInner() {
           return true;
         }
         if (response.status === 401) {
-          router.push(`/login?redirect=${encodeURIComponent(`/support?from=${intent.sourceSlug}&title=${intent.sourceTitle}`)}`);
+          openLoginModal();
           return true;
         }
         if (response.status === 503) return false; // JSAPI 未配置，回退扫码
@@ -110,7 +110,7 @@ function SupportPageInner() {
         setSubmitting(false);
       }
     },
-    [router]
+    []
   );
 
   // 微信授权回跳：取出授权前保存的支付意图，自动唤起收银台
@@ -158,7 +158,7 @@ function SupportPageInner() {
       });
       const data = await response.json().catch(() => ({}));
       if (response.status === 401) {
-        router.push(`/login?redirect=${encodeURIComponent(`/support?from=${sourceSlug}&title=${sourceTitle}`)}`);
+        openLoginModal();
         return;
       }
       if (!response.ok) {

@@ -20,7 +20,11 @@ function WechatMark({ className = "h-5 w-5" }: { className?: string }) {
   );
 }
 
-export default function LoginForm() {
+export default function LoginForm({ modal = false, redirectTo = "", onSuccess }: {
+  modal?: boolean;
+  redirectTo?: string;
+  onSuccess?: () => void;
+}) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { refreshProfile } = useAuth();
@@ -195,7 +199,11 @@ export default function LoginForm() {
     }
     setCurrentUser(data.user?.email || verifiedEmail);
     await refreshProfile();
-    router.push(safeRedirectPath(searchParams.get("redirect")) || "/user");
+    if (onSuccess) {
+      onSuccess();
+    } else {
+      router.push(safeRedirectPath(searchParams.get("redirect")) || "/user");
+    }
     router.refresh();
   }
 
@@ -219,7 +227,7 @@ export default function LoginForm() {
       setShowWechatOptions(false);
       return;
     }
-    const target = safeRedirectPath(searchParams.get("redirect")) || "/user";
+    const target = safeRedirectPath(redirectTo || searchParams.get("redirect")) || "/user";
     const params = new URLSearchParams({ return: target, agreement: "1" });
     if (!inWechat) params.set("desktop", "1");
     if (useWechatName) params.set("name", "1");
@@ -227,10 +235,10 @@ export default function LoginForm() {
     window.location.href = `/api/auth/wechat?${params}`;
   }
 
-  const returnTo = safeRedirectPath(searchParams.get("redirect")) || "/user";
+  const returnTo = safeRedirectPath(redirectTo || searchParams.get("redirect")) || "/user";
 
   return (
-    <section className="mx-auto w-full max-w-[430px] px-5 py-10 sm:py-14">
+    <section className={modal ? "mx-auto w-full max-w-[430px] px-0 py-0" : "mx-auto w-full max-w-[430px] px-5 py-10 sm:py-14"}>
       {currentUser ? (
         <section className="rounded-2xl border border-brand-line bg-white p-7 text-center shadow-soft">
           <p className="text-sm font-medium text-brand-sageDark">当前已登录</p>
@@ -260,7 +268,7 @@ export default function LoginForm() {
 
             {environmentReady && method === "wechat" && wechatMode === "qr" ? (
               <div>
-                <DesktopWechatLogin returnTo={returnTo} disabled={Boolean(loading)} agreementAccepted={agreementAccepted} />
+                <DesktopWechatLogin returnTo={returnTo} disabled={Boolean(loading)} agreementAccepted={agreementAccepted} onSuccess={onSuccess} />
                 {inWechat ? (
                   <button type="button" onClick={() => { setWechatMode("quick"); setError(""); }} className="mx-auto mt-3 flex min-h-11 cursor-pointer items-center justify-center px-4 text-sm font-medium text-[#17633c] underline decoration-[#17633c]/30 underline-offset-4 hover:decoration-[#17633c]">
                     使用微信快捷登录
