@@ -1,6 +1,7 @@
 "use client";
 
 import { FormEvent, useEffect, useState } from "react";
+import Link from "next/link";
 import DesktopWechatLogin from "./DesktopWechatLogin";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useAuth } from "@/contexts/AuthContext";
@@ -26,6 +27,7 @@ export default function LoginForm() {
   const [useWechatAvatar, setUseWechatAvatar] = useState(false);
   const [desktopBrowser, setDesktopBrowser] = useState(false);
   const [desktopQrActive, setDesktopQrActive] = useState(false);
+  const [agreementAccepted, setAgreementAccepted] = useState(false);
   const [loading, setLoading] = useState<"send" | "verify" | "logout" | "">("");
   const [countdown, setCountdown] = useState(0);
   const [message, setMessage] = useState("");
@@ -70,11 +72,18 @@ export default function LoginForm() {
     return () => window.clearInterval(timer);
   }, [countdown]);
 
+  function requireAgreement() {
+    if (agreementAccepted) return true;
+    setError("请先阅读并勾选同意《小宣资料库用户服务协议》和《隐私政策》。");
+    return false;
+  }
+
   async function sendCode() {
     setError("");
     setMessage("");
     const normalizedEmail = email.trim().toLowerCase();
 
+    if (!requireAgreement()) return;
     if (!normalizedEmail) {
       setError("请输入邮箱地址。");
       return;
@@ -87,7 +96,7 @@ export default function LoginForm() {
       response = await fetch("/api/auth/send-code", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: normalizedEmail }),
+        body: JSON.stringify({ email: normalizedEmail, agreementAccepted: true }),
         signal: AbortSignal.timeout(25000)
       });
     } catch {
@@ -117,6 +126,7 @@ export default function LoginForm() {
     const normalizedEmail = email.trim().toLowerCase();
     const token = verificationCode.trim();
 
+    if (!requireAgreement()) return;
     if (!verifiedEmail) {
       setError("请先发送邮箱验证码。");
       return;
@@ -134,7 +144,7 @@ export default function LoginForm() {
     const response = await fetch("/api/auth/verify-code", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ email: verifiedEmail, token })
+      body: JSON.stringify({ email: verifiedEmail, token, agreementAccepted: true })
     });
     setLoading("");
 
@@ -169,8 +179,10 @@ export default function LoginForm() {
   }
 
   function startWechatLogin() {
+    setError("");
+    if (!requireAgreement()) return;
     const target = safeRedirectPath(searchParams.get("redirect")) || "/user";
-    const params = new URLSearchParams({ return: target });
+    const params = new URLSearchParams({ return: target, agreement: "1" });
     if (useWechatName) params.set("name", "1");
     if (useWechatAvatar) params.set("avatar", "1");
     window.location.href = `/api/auth/wechat?${params}`;
@@ -210,6 +222,25 @@ export default function LoginForm() {
               当前已登录：{maskAccountEmail(currentUser)}
             </div>
           ) : null}
+
+          <div className="mb-6 flex items-start gap-2.5 text-sm leading-6 text-neutral-600">
+            <input
+              id="login-agreement"
+              type="checkbox"
+              checked={agreementAccepted}
+              onChange={(event) => {
+                setAgreementAccepted(event.target.checked);
+                if (event.target.checked) setError("");
+              }}
+              className="mt-1 h-4 w-4 shrink-0 cursor-pointer accent-[#9a4650] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#9a4650]/30 focus-visible:ring-offset-2"
+            />
+            <p>
+              <label htmlFor="login-agreement" className="cursor-pointer">我已阅读并同意</label>
+              <Link href="/terms" target="_blank" className="mx-1 font-medium text-[#9a4650] underline decoration-[#9a4650]/35 underline-offset-4 hover:decoration-[#9a4650]">《小宣资料库用户服务协议》</Link>
+              和
+              <Link href="/privacy" target="_blank" className="ml-1 font-medium text-[#9a4650] underline decoration-[#9a4650]/35 underline-offset-4 hover:decoration-[#9a4650]">《隐私政策》</Link>
+            </p>
+          </div>
 
           {inWechat ? (
             <>
@@ -260,7 +291,7 @@ export default function LoginForm() {
           ) : null}
 
           {desktopBrowser && !inWechat ? (
-            <DesktopWechatLogin returnTo={safeRedirectPath(searchParams.get("redirect")) || "/user"} disabled={Boolean(loading)} onActiveChange={setDesktopQrActive} />
+            <DesktopWechatLogin returnTo={safeRedirectPath(searchParams.get("redirect")) || "/user"} disabled={Boolean(loading)} agreementAccepted={agreementAccepted} onActiveChange={setDesktopQrActive} />
           ) : null}
 
           <fieldset disabled={desktopQrActive} className="disabled:opacity-60">

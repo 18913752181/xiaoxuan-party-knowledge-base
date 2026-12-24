@@ -226,6 +226,7 @@ export async function POST(request: Request) {
   const body = await request.json().catch(() => null);
   if (!body) return json({ error: "请求无效。" }, 400);
   if (body.action === "start") {
+    if (body.agreementAccepted !== true) return json({ error: "请先阅读并同意用户服务协议和隐私政策。" }, 400);
     try { return await start(request, body.returnTo); }
     catch { return json({ error: "二维码生成失败，请重试。" }, 500); }
   }

@@ -16,8 +16,8 @@ async function send(action: string, values: Record<string, string> = {}, signal?
   return data;
 }
 
-export default function DesktopWechatLogin({ returnTo, disabled, onActiveChange }: {
-  returnTo: string; disabled: boolean; onActiveChange: (active: boolean) => void;
+export default function DesktopWechatLogin({ returnTo, disabled, agreementAccepted, onActiveChange }: {
+  returnTo: string; disabled: boolean; agreementAccepted: boolean; onActiveChange: (active: boolean) => void;
 }) {
   const [challenge, setChallenge] = useState<Challenge | null>(null);
   const [starting, setStarting] = useState(false);
@@ -25,13 +25,17 @@ export default function DesktopWechatLogin({ returnTo, disabled, onActiveChange 
   const [error, setError] = useState("");
 
   async function start() {
+    setError("");
+    if (!agreementAccepted) {
+      setError("请先阅读并勾选同意《小宣资料库用户服务协议》和《隐私政策》。");
+      return;
+    }
     setStarting(true);
     onActiveChange(true);
-    setError("");
     setStatus("");
     setChallenge(null);
     try {
-      const data = await send("start", { returnTo });
+      const data = await send("start", { returnTo, agreementAccepted: "true" });
       if (!data.id || !data.qr) throw new Error("二维码生成失败，请重试。");
       setChallenge(data);
       setStatus("pending");

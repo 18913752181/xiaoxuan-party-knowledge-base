@@ -20,6 +20,13 @@ export async function GET(request: Request) {
   const useName = searchParams.get("name") === "1";
   const useAvatar = searchParams.get("avatar") === "1";
 
+  if (searchParams.get("agreement") !== "1") {
+    return NextResponse.redirect(
+      `${siteUrl()}/login?redirect=${encodeURIComponent(returnTo)}&wxlogin=error&reason=${encodeURIComponent("请先阅读并勾选同意用户服务协议和隐私政策。")}`,
+      302
+    );
+  }
+
   if (!wechatOauthConfigured()) {
     return NextResponse.redirect(
       `${siteUrl()}/login?redirect=${encodeURIComponent(returnTo)}&wxlogin=error&reason=${encodeURIComponent("微信登录暂未开通，请使用邮箱验证码登录。")}`,
