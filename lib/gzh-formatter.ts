@@ -40,7 +40,7 @@ export function getGzhColors(layout: GzhLayout) {
 }
 
 const P = "margin:0 0 20px;font-size:16px;line-height:1.9;color:#262626;letter-spacing:0.2px;";
-const AUTO_EMPHASIS = /《[^《》\n]{2,40}》|“[^“”\n]{2,24}”|第一责任人|主体责任|直接责任|(?:必须|应当|不得|严禁|需要|重点|核心|注意)[\u4e00-\u9fffA-Za-z0-9（）()、]{2,16}|^[^，。；！？：:\n]{2,14}(?=：)/g;
+const AUTO_EMPHASIS = /《[^《》\n]{2,40}》|“[^“”\n]{2,24}”|第一责任人|主体责任|直接责任|(?:必须|应当|不得|严禁)[\u4e00-\u9fffA-Za-z0-9（）()、]{2,14}/g;
 let BLUE: string = GZH_THEMES[0].primary;
 let TEAL: string = GZH_THEMES[0].secondary;
 let SOFT: string = GZH_THEMES[0].soft;
@@ -100,11 +100,11 @@ function paragraph(value: string) {
 }
 
 function chapter(text: string, number: string) {
-  return `<section style="margin:38px 0 24px;text-align:center;"><p style="margin:0 0 10px;font-size:22px;line-height:1.3;font-weight:700;color:#222;">${escapeHtml(number)}</p><p style="margin:0 0 10px;font-size:19px;line-height:1.55;font-weight:700;color:#222;">${inline(text)}</p><p aria-hidden="true" style="width:64px;margin:0 auto;border-bottom:1px dashed ${TEAL};"></p></section>`;
+  return `<section style="margin:38px 0 24px;text-align:center;"><p style="margin:0 0 10px;font-size:22px;line-height:1.3;font-weight:700;color:#222;">${escapeHtml(number)}</p><p style="margin:0;font-size:19px;line-height:1.55;font-weight:700;color:#222;">${inline(text)}</p></section>`;
 }
 
 function subheading(text: string) {
-  return `<p style="margin:28px 0 16px;padding:0 0 9px 10px;border-left:3px solid ${TEAL};border-bottom:1px dashed ${BORDER};font-size:17px;line-height:1.7;font-weight:700;color:#262626;">${emphasized(text)}</p>`;
+  return `<p style="margin:28px 0 16px;padding-left:10px;border-left:3px solid ${TEAL};font-size:17px;line-height:1.7;font-weight:700;color:#262626;">${emphasized(text)}</p>`;
 }
 
 function steps(items: { number: string; text: string }[]) {
@@ -112,12 +112,12 @@ function steps(items: { number: string; text: string }[]) {
     const split = /^(.{2,24}?)[：:]\s*(.+)$/.exec(text);
     const title = split ? split[1] : text;
     const description = split ? split[2] : "";
-    return `<section style="display:flex;align-items:flex-start;margin:0 0 20px;padding:0 0 16px;border-bottom:1px dashed ${BORDER};"><span style="flex:0 0 34px;margin-right:12px;font-size:25px;line-height:1.35;font-weight:700;color:${TEAL};">${escapeHtml(number.padStart(2, "0"))}</span><section style="flex:1;min-width:0;"><p style="margin:0;font-size:16px;line-height:1.8;font-weight:700;color:#262626;">${emphasized(title)}</p>${description ? `<p style="margin:4px 0 0;font-size:15px;line-height:1.85;color:#777;">${emphasized(description)}</p>` : ""}</section></section>`;
+    return `<section style="display:flex;align-items:flex-start;margin:0 0 20px;"><span style="flex:0 0 34px;margin-right:12px;font-size:25px;line-height:1.35;font-weight:700;color:${TEAL};">${escapeHtml(number.padStart(2, "0"))}</span><section style="flex:1;min-width:0;"><p style="margin:0;font-size:16px;line-height:1.8;font-weight:700;color:#262626;">${emphasized(title)}</p>${description ? `<p style="margin:4px 0 0;font-size:15px;line-height:1.85;color:#777;">${emphasized(description)}</p>` : ""}</section></section>`;
   }).join("")}</section>`;
 }
 
 function numberedList(items: { number: string; text: string }[]) {
-  return `<section style="margin:0 0 26px;">${items.map(({ number, text }) => `<section style="display:flex;align-items:flex-start;margin:0 0 16px;padding:0 0 12px;border-bottom:1px dashed ${BORDER};"><span style="flex:0 0 30px;margin-right:9px;font-size:16px;line-height:1.9;font-weight:700;color:${TEAL};">${escapeHtml(number)}.</span><p style="margin:0;flex:1;min-width:0;font-size:16px;line-height:1.9;color:#262626;letter-spacing:0.2px;">${emphasized(text)}</p></section>`).join("")}</section>`;
+  return `<section style="margin:0 0 26px;">${items.map(({ number, text }) => `<section style="display:flex;align-items:flex-start;margin:0 0 16px;"><span style="flex:0 0 30px;margin-right:9px;font-size:16px;line-height:1.9;font-weight:700;color:${TEAL};">${escapeHtml(number)}.</span><p style="margin:0;flex:1;min-width:0;font-size:16px;line-height:1.9;color:#262626;letter-spacing:0.2px;">${emphasized(text)}</p></section>`).join("")}</section>`;
 }
 
 function list(items: string[], reference = false) {
@@ -294,7 +294,8 @@ function chapterMatch(line: string) {
   const arabic = /^([0-9０-９]{1,2})(?:\s*[|｜│丨┃￨]\s*|\s+)(\S.*)$/.exec(normalized);
   if (arabic) {
     const digits = arabic[1].replace(/[０-９]/g, (digit) => String(digit.charCodeAt(0) - 0xFF10));
-    return { number: String(Number(digits)), text: arabic[2].trim() };
+    const explicitChapter = /[|｜│丨┃￨]/.test(arabic[0]) || /^0\d$/.test(digits);
+    if (explicitChapter) return { number: String(Number(digits)), text: arabic[2].trim() };
   }
   const chinese = /^([一二三四五六七八九十]+)[、．.]\s*(.{2,45})$/.exec(line);
   if (chinese && !/[。；;]$/.test(chinese[2])) {
@@ -417,12 +418,12 @@ export function formatGzhArticle(source: string, titleOverride = "", theme: GzhT
       continue;
     }
 
-    if (/^\d+[.、]\s*.+/.test(line) || /^第[一二三四五六七八九十]+步[：:]/.test(line)) {
+    if (/^(?:\d+[.、]|\d{1,2}\s+)\s*.+/.test(line) || /^第[一二三四五六七八九十]+步[：:]/.test(line)) {
       const items: { number: string; text: string }[] = [];
       const chineseNumbers: Record<string, string> = { 一: "1", 二: "2", 三: "3", 四: "4", 五: "5", 六: "6", 七: "7", 八: "8", 九: "9", 十: "10" };
       while (index < lines.length) {
         const current = lines[index].trim();
-        const item = /^(\d+)[.、]\s*(.+)$/.exec(current);
+        const item = /^(\d+)[.、]\s*(.+)$/.exec(current) || /^(\d{1,2})\s+(.+)$/.exec(current);
         const operation = /^第([一二三四五六七八九十]+)步[：:]\s*(.+)$/.exec(current);
         if (item) items.push({ number: item[1], text: item[2] });
         else if (operation) {

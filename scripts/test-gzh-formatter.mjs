@@ -41,9 +41,20 @@ assert.match(note.html, /border-bottom:1px dashed #4A86A0/);
 
 const structure = formatGzhArticle("结构测试\n\n## 第一章\n\n### 具体要求\n\n1. 应当按照规定完成学习任务。\n2. 必须及时整理学习记录。");
 assert.equal(structure.headings, 1);
-assert.match(structure.html, /width:64px/);
-assert.match(structure.html, /border-bottom:1px dashed #D7E5EA/);
+assert.doesNotMatch(structure.html, /width:64px/);
+assert.doesNotMatch(structure.html, /border-bottom:1px dashed #D7E5EA/);
 assert.match(structure.html, /border-left:3px solid #4FB3B3/);
+
+// 用户截图场景：02 是章节，下面的 1、2 是分点，不能再提升为章节。
+const screenshotCase = formatGzhArticle("党组织关系转接\n02 原单位和现单位党组织分别需要做什么？\n1 原单位党组织\n应当及时向党员本人说明转接要求。\n2 现单位党组织\n必须及时核验党员组织关系介绍信。");
+assert.equal(screenshotCase.headings, 1, "普通数字分点不得误识别为章节");
+assert.equal(occurrences(screenshotCase.html, "font-size:22px"), 1, "只能保留一个章节编号");
+assert.match(screenshotCase.html, />01<\/span>/);
+assert.match(screenshotCase.html, />02<\/span>/);
+assert.doesNotMatch(screenshotCase.html, /width:64px/);
+
+const ordinarySentence = formatGzhArticle("普通句子测试\n\n这条需要继续跟进的普通句子长度已经超过十六个字，不应随便画线。");
+assert.doesNotMatch(ordinarySentence.html, /border-bottom:1px dashed #4A86A0/);
 
 const red = formatGzhArticle("配色测试\n\n党员应当认真参加组织生活，带头落实支部决议。", "", "party-red", "xiaoxuan");
 assert.match(red.html, /border-bottom:1px dashed #B44A45/);
