@@ -276,7 +276,7 @@ export default function LoginForm() {
                 <h2 className="mt-5 text-xl font-semibold text-brand-ink">使用微信快捷登录</h2>
                 <p className="mt-2 text-sm leading-6 text-neutral-500">{inWechat ? "授权后自动登录或注册小宣资料库" : "点击后前往微信官方页面，扫码即可登录"}</p>
                 <button type="button" onClick={startWechatLogin} className="mt-7 flex h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#07c160] font-medium text-white transition hover:bg-[#06ad56] active:scale-[0.99]">
-                  <WechatMark />微信快捷登录
+                  <WechatMark />一键登录
                 </button>
                 <button type="button" onClick={() => setShowWechatOptions(true)} className="mt-3 min-h-11 cursor-pointer px-3 text-sm text-neutral-600 underline decoration-neutral-300 underline-offset-4 hover:text-[#17633c]">
                   选择微信昵称、头像

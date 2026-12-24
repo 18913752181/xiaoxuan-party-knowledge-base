@@ -138,7 +138,7 @@ export default function DesktopWechatLogin({ returnTo, disabled, agreementAccept
       ) : (
         <div className="mt-5">
           <button type="button" onClick={start} disabled={disabled || starting} className="flex h-12 w-full cursor-pointer items-center justify-center rounded-xl bg-[#07c160] font-medium text-white transition hover:bg-[#06ad56] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60">
-            {starting ? "正在生成二维码…" : "微信扫码登录"}
+            {starting ? "正在生成二维码…" : "生成登录二维码"}
           </button>
           <p className="mt-3 text-xs leading-5 text-neutral-500">请先勾选下方协议，再点击按钮生成二维码</p>
         </div>
