@@ -37,6 +37,17 @@ assert.match(layered.html, /background:#F4F8FA;color:#4A86A0;padding:1px 4px/, "
 assert.equal(occurrences(layered.html, "border-bottom:1px dashed #4A86A0"), 0, "无行动要求时不画多余虚线");
 assert.ok(textOf(layered.html).includes(layeredSource), "分层标注不得改动原文");
 
+const actionSource = "及时整理入党申请人的有关材料，并做好移交工作。";
+const action = formatGzhArticle(`普通行动句测试\n\n${actionSource}`);
+assert.match(action.html, /<strong style="color:#4A86A0;border-bottom:1px dashed #4A86A0;padding-bottom:2px;font-weight:700;">及时整理入党申请人的有关材料<\/strong>/, "普通行动句也应有加粗虚线重点");
+assert.ok(textOf(action.html).includes(actionSource));
+
+const shortAction = formatGzhArticle("短行动句测试\n\n认真做好接收登记。");
+assert.match(shortAction.html, /<strong style="color:#4A86A0;border-bottom:1px dashed #4A86A0;padding-bottom:2px;font-weight:700;">认真做好接收登记<\/strong>/, "简短行动句也应保留重点");
+
+const lead = formatGzhArticle("普通导语测试\n\n支部工作要形成闭环，确保每项任务都有人跟进。");
+assert.match(lead.html, /<strong style="color:#4A86A0;font-weight:700;">支部工作要形成闭环<\/strong>/, "无特殊关键词时使用段落导语作为重点");
+
 const explicit = formatGzhArticle("显式优先测试\n\n__手工重点__和《中国共产党章程》应当同时保留。");
 assert.equal(occurrences(explicit.html, "border-bottom:1px dashed #4A86A0"), 0, "手工标记的段落不再自动标注");
 assert.match(explicit.html, /手工重点/);
@@ -60,6 +71,7 @@ assert.equal(occurrences(screenshotCase.html, "font-size:22px"), 1, "只能保�
 assert.match(screenshotCase.html, />01<\/span>/);
 assert.match(screenshotCase.html, />02<\/span>/);
 assert.match(screenshotCase.html, />03<\/span>/);
+assert.match(screenshotCase.html, /font-size:16px;line-height:1.8;font-weight:700;color:#4A86A0/, "分点标题使用主题色");
 assert.doesNotMatch(screenshotCase.html, /width:64px/);
 
 const zeroPaddedSequence = formatGzhArticle("党组织关系转接\n02 原单位和现单位党组织分别需要做什么？\n01 原单位党组织\n应当及时整理入党申请人的有关材料。\n02 现单位党组织\n必须认真做好接收登记。\n03 其他有关党组织\n应当按照规定做好衔接工作。");

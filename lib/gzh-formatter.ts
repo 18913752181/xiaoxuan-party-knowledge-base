@@ -41,8 +41,10 @@ export function getGzhColors(layout: GzhLayout) {
 
 const P = "margin:0 0 20px;font-size:16px;line-height:1.9;color:#262626;letter-spacing:0.2px;";
 const AUTO_REQUIREMENT = /“[^“”\n]{2,24}”|第一责任人|主体责任|直接责任|(?:必须|应当|不得|严禁)[\u4e00-\u9fffA-Za-z0-9（）()、]{2,14}/g;
+const AUTO_ACTION = /^(?:及时|认真|严格|扎实|规范|妥善|主动|积极|切实|全面|持续|重点)?(?:做好|落实|推进|整理|移交|登记|接收|审核|开展|建立|完善|加强|执行|核验|抓好)[\u4e00-\u9fffA-Za-z0-9（）()、]{2,14}/;
 const AUTO_CONCLUSION = /(?:关键在于|核心是|本质是|重点是|最重要的是|不能仅仅|不能只是)[\u4e00-\u9fffA-Za-z0-9（）()、]{2,18}/g;
 const AUTO_REFERENCE = /《[^《》\n]{2,40}》/g;
+const AUTO_LEAD = /^[\u4e00-\u9fffA-Za-z0-9]{4,16}(?=[，：])/;
 let BLUE: string = GZH_THEMES[0].primary;
 let TEAL: string = GZH_THEMES[0].secondary;
 let SOFT: string = GZH_THEMES[0].soft;
@@ -75,7 +77,7 @@ function inline(value: string, autoEmphasize = false) {
   });
 
   // 三层重点：行动要求画虚线，核心判断加粗，制度名称加浅色底；每段最多两处。
-  if (autoEmphasize && tokens.length === 0 && value.length >= 16) {
+  if (autoEmphasize && tokens.length === 0 && value.length >= 8) {
     let count = 0;
     const mark = (pattern: RegExp, style: string, strong = false) => {
       source = source.replace(pattern, (text) => {
@@ -85,8 +87,10 @@ function inline(value: string, autoEmphasize = false) {
       });
     };
     mark(AUTO_REQUIREMENT, `color:${BLUE};border-bottom:1px dashed ${BLUE};padding-bottom:2px;font-weight:700;`, true);
+    mark(AUTO_ACTION, `color:${BLUE};border-bottom:1px dashed ${BLUE};padding-bottom:2px;font-weight:700;`, true);
     mark(AUTO_CONCLUSION, `color:${BLUE};font-weight:700;`, true);
     mark(AUTO_REFERENCE, `background:${SOFT};color:${BLUE};padding:1px 4px;border-radius:3px;font-weight:600;`);
+    if (count === 0) mark(AUTO_LEAD, `color:${BLUE};font-weight:700;`, true);
   }
   return escapeHtml(source).replace(/\u0000(\d+)\u0000/g, (_, index: string) => tokens[Number(index)]);
 }
@@ -111,7 +115,7 @@ function chapter(text: string, number: string) {
 }
 
 function subheading(text: string) {
-  return `<p style="margin:28px 0 16px;padding-left:10px;border-left:3px solid ${TEAL};font-size:17px;line-height:1.7;font-weight:700;color:#262626;">${emphasized(text)}</p>`;
+  return `<p style="margin:28px 0 16px;padding-left:10px;border-left:3px solid ${TEAL};font-size:17px;line-height:1.7;font-weight:700;color:${BLUE};">${emphasized(text)}</p>`;
 }
 
 function steps(items: { number: string; text: string }[]) {
@@ -119,7 +123,7 @@ function steps(items: { number: string; text: string }[]) {
     const split = /^(.{2,24}?)[：:]\s*(.+)$/.exec(text);
     const title = split ? split[1] : text;
     const description = split ? split[2] : "";
-    return `<section style="display:flex;align-items:flex-start;margin:0 0 20px;"><span style="flex:0 0 34px;margin-right:12px;font-size:25px;line-height:1.35;font-weight:700;color:${TEAL};">${escapeHtml(number.padStart(2, "0"))}</span><section style="flex:1;min-width:0;"><p style="margin:0;font-size:16px;line-height:1.8;font-weight:700;color:#262626;">${emphasized(title)}</p>${description ? `<p style="margin:4px 0 0;font-size:15px;line-height:1.85;color:#777;">${emphasized(description)}</p>` : ""}</section></section>`;
+    return `<section style="display:flex;align-items:flex-start;margin:0 0 20px;"><span style="flex:0 0 34px;margin-right:12px;font-size:25px;line-height:1.35;font-weight:700;color:${TEAL};">${escapeHtml(number.padStart(2, "0"))}</span><section style="flex:1;min-width:0;"><p style="margin:0;font-size:16px;line-height:1.8;font-weight:700;color:${BLUE};">${emphasized(title)}</p>${description ? `<p style="margin:4px 0 0;font-size:15px;line-height:1.85;color:#777;">${emphasized(description)}</p>` : ""}</section></section>`;
   }).join("")}</section>`;
 }
 
