@@ -221,6 +221,7 @@ export default function LoginForm() {
     }
     const target = safeRedirectPath(searchParams.get("redirect")) || "/user";
     const params = new URLSearchParams({ return: target, agreement: "1" });
+    if (!inWechat) params.set("desktop", "1");
     if (useWechatName) params.set("name", "1");
     if (useWechatAvatar) params.set("avatar", "1");
     window.location.href = `/api/auth/wechat?${params}`;
@@ -262,12 +263,10 @@ export default function LoginForm() {
 
             {environmentReady && method === "wechat" && wechatMode === "qr" ? (
               <div>
-                <DesktopWechatLogin returnTo={returnTo} disabled={Boolean(loading)} agreementAccepted={agreementAccepted} autoStart />
-                {inWechat ? (
-                  <button type="button" onClick={() => { setWechatMode("quick"); setError(""); }} className="mx-auto flex min-h-11 cursor-pointer items-center justify-center px-4 text-sm font-medium text-[#17633c] underline decoration-[#17633c]/30 underline-offset-4 hover:decoration-[#17633c]">
-                    使用微信快捷登录
-                  </button>
-                ) : null}
+                <DesktopWechatLogin returnTo={returnTo} disabled={Boolean(loading)} agreementAccepted={agreementAccepted} />
+                <button type="button" onClick={() => { setWechatMode("quick"); setError(""); }} className="mx-auto mt-3 flex min-h-11 cursor-pointer items-center justify-center px-4 text-sm font-medium text-[#17633c] underline decoration-[#17633c]/30 underline-offset-4 hover:decoration-[#17633c]">
+                  使用微信快捷登录
+                </button>
               </div>
             ) : null}
 
@@ -275,7 +274,7 @@ export default function LoginForm() {
               <div className="text-center">
                 <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-[#07c160] text-white shadow-[0_8px_20px_rgba(7,193,96,0.2)]"><WechatMark className="h-8 w-8" /></span>
                 <h2 className="mt-5 text-xl font-semibold text-brand-ink">使用微信快捷登录</h2>
-                <p className="mt-2 text-sm leading-6 text-neutral-500">授权后自动登录或注册小宣资料库</p>
+                <p className="mt-2 text-sm leading-6 text-neutral-500">{inWechat ? "授权后自动登录或注册小宣资料库" : "点击后前往微信官方页面，扫码即可登录"}</p>
                 <button type="button" onClick={startWechatLogin} className="mt-7 flex h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#07c160] font-medium text-white transition hover:bg-[#06ad56] active:scale-[0.99]">
                   <WechatMark />微信快捷登录
                 </button>

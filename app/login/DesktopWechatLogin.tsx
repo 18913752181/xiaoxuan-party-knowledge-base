@@ -19,11 +19,10 @@ async function send(action: string, values: Record<string, string | boolean> = {
   return data;
 }
 
-export default function DesktopWechatLogin({ returnTo, disabled, agreementAccepted, autoStart = false }: {
+export default function DesktopWechatLogin({ returnTo, disabled, agreementAccepted }: {
   returnTo: string;
   disabled: boolean;
   agreementAccepted: boolean;
-  autoStart?: boolean;
 }) {
   const [challenge, setChallenge] = useState<Challenge | null>(null);
   const [starting, setStarting] = useState(false);
@@ -52,10 +51,11 @@ export default function DesktopWechatLogin({ returnTo, disabled, agreementAccept
   }
 
   useEffect(() => {
-    if (autoStart && agreementAccepted) void start();
-    // 仅在进入扫码方式或首次同意协议后自动生成，手动刷新仍使用下方按钮。
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [autoStart, agreementAccepted]);
+    if (!agreementAccepted && challenge) {
+      setChallenge(null);
+      setStatus("");
+    }
+  }, [agreementAccepted, challenge]);
 
   async function cancel() {
     if (challenge) {
@@ -140,7 +140,7 @@ export default function DesktopWechatLogin({ returnTo, disabled, agreementAccept
           <button type="button" onClick={start} disabled={disabled || starting} className="flex h-12 w-full cursor-pointer items-center justify-center rounded-xl bg-[#07c160] font-medium text-white transition hover:bg-[#06ad56] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60">
             {starting ? "正在生成二维码…" : "微信扫码登录"}
           </button>
-          <p className="mt-3 text-xs leading-5 text-neutral-500">勾选下方协议后自动生成二维码</p>
+          <p className="mt-3 text-xs leading-5 text-neutral-500">请先勾选下方协议，再点击按钮生成二维码</p>
         </div>
       )}
       {error ? <p role="alert" className="mt-3 text-sm leading-6 text-[#9a5245]">{error}</p> : null}

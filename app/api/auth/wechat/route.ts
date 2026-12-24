@@ -1,6 +1,6 @@
 import crypto from "crypto";
 import { NextResponse } from "next/server";
-import { wechatOauthConfigured, wechatOauthUrl } from "@/lib/wechat-pay";
+import { wechatDesktopOauthConfigured, wechatDesktopOauthUrl, wechatOauthConfigured, wechatOauthUrl } from "@/lib/wechat-pay";
 import { wechatLoginReturn } from "@/lib/wechat-profile";
 
 export const runtime = "nodejs";
@@ -19,6 +19,7 @@ export async function GET(request: Request) {
   const returnTo = wechatLoginReturn(searchParams.get("return"));
   const useName = searchParams.get("name") === "1";
   const useAvatar = searchParams.get("avatar") === "1";
+  const desktop = searchParams.get("desktop") === "1" && !/MicroMessenger/i.test(request.headers.get("user-agent") || "");
 
   if (searchParams.get("agreement") !== "1") {
     return NextResponse.redirect(
@@ -27,7 +28,7 @@ export async function GET(request: Request) {
     );
   }
 
-  if (!wechatOauthConfigured()) {
+  if (desktop ? !wechatDesktopOauthConfigured() : !wechatOauthConfigured()) {
     return NextResponse.redirect(
       `${siteUrl()}/login?redirect=${encodeURIComponent(returnTo)}&wxlogin=error&reason=${encodeURIComponent("微信登录暂未开通，请使用邮箱验证码登录。")}`,
       302
@@ -36,11 +37,12 @@ export async function GET(request: Request) {
 
   const state = crypto.randomBytes(16).toString("hex");
   const scope = useName || useAvatar ? "snsapi_userinfo" : "snsapi_base";
-  const response = NextResponse.redirect(wechatOauthUrl(state, "/api/auth/wechat/callback", scope), 302);
+  const response = NextResponse.redirect(desktop ? wechatDesktopOauthUrl(state) : wechatOauthUrl(state, "/api/auth/wechat/callback", scope), 302);
   const cookieOpts = { httpOnly: true, secure: true, sameSite: "lax" as const, maxAge: 600, path: "/" };
   response.cookies.set(STATE_COOKIE, state, cookieOpts);
   response.cookies.set(RETURN_COOKIE, returnTo, cookieOpts);
   response.cookies.set("wx_login_profile", `${Number(useName)}${Number(useAvatar)}`, cookieOpts);
-  response.cookies.delete("wx_login_channel");
+  if (desktop) response.cookies.set("wx_login_channel", "desktop", cookieOpts);
+  else response.cookies.delete("wx_login_channel");
   return response;
 }
