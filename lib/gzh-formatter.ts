@@ -40,7 +40,9 @@ export function getGzhColors(layout: GzhLayout) {
 }
 
 const P = "margin:0 0 20px;font-size:16px;line-height:1.9;color:#262626;letter-spacing:0.2px;";
-const AUTO_EMPHASIS = /《[^《》\n]{2,40}》|“[^“”\n]{2,24}”|第一责任人|主体责任|直接责任|(?:必须|应当|不得|严禁)[\u4e00-\u9fffA-Za-z0-9（）()、]{2,14}/g;
+const AUTO_REQUIREMENT = /“[^“”\n]{2,24}”|第一责任人|主体责任|直接责任|(?:必须|应当|不得|严禁)[\u4e00-\u9fffA-Za-z0-9（）()、]{2,14}/g;
+const AUTO_CONCLUSION = /(?:关键在于|核心是|本质是|重点是|最重要的是|不能仅仅|不能只是)[\u4e00-\u9fffA-Za-z0-9（）()、]{2,18}/g;
+const AUTO_REFERENCE = /《[^《》\n]{2,40}》/g;
 let BLUE: string = GZH_THEMES[0].primary;
 let TEAL: string = GZH_THEMES[0].secondary;
 let SOFT: string = GZH_THEMES[0].soft;
@@ -63,23 +65,28 @@ function inline(value: string, autoEmphasize = false) {
   };
   let source = value.replace(/\*\*([^*\n]+)\*\*|__([^_\n]+)__|==([^=\n]+)==|\+\+([^+\n]+)\+\+|<u>([^<>\n]+)<\/u>/gi, (_, bold: string, underline: string, highlight: string, dashed: string, htmlUnderline: string) => {
     const text = bold || underline || highlight || dashed || htmlUnderline;
-    if (bold) return addToken(text, "font-weight:700;", true);
+    if (bold) return addToken(text, "font-weight:700;color:#202020;", true);
     const style = highlight
-      ? `background:${SOFT};color:${BLUE};padding:0 3px;border-radius:2px;font-weight:600;`
+      ? `background:${SOFT};color:${BLUE};padding:1px 4px;border-radius:3px;font-weight:600;`
       : dashed
-        ? `color:${BLUE};border-bottom:1px dashed ${BLUE};font-weight:600;`
-        : `color:${BLUE};border-bottom:1px solid ${BLUE};`;
+        ? `color:${BLUE};border-bottom:1px dashed ${BLUE};padding-bottom:2px;font-weight:700;`
+        : `color:${BLUE};border-bottom:1px solid ${BLUE};padding-bottom:2px;font-weight:600;`;
     return addToken(text, style);
   });
 
-  // 自动标注只添加样式、不改原文；手工标记优先，每段最多两处。
+  // 三层重点：行动要求画虚线，核心判断加粗，制度名称加浅色底；每段最多两处。
   if (autoEmphasize && tokens.length === 0 && value.length >= 16) {
     let count = 0;
-    source = source.replace(AUTO_EMPHASIS, (text) => {
-      if (count >= 2) return text;
-      count += 1;
-      return addToken(text, `color:${BLUE};border-bottom:1px dashed ${BLUE};font-weight:600;`);
-    });
+    const mark = (pattern: RegExp, style: string, strong = false) => {
+      source = source.replace(pattern, (text) => {
+        if (count >= 2) return text;
+        count += 1;
+        return addToken(text, style, strong);
+      });
+    };
+    mark(AUTO_REQUIREMENT, `color:${BLUE};border-bottom:1px dashed ${BLUE};padding-bottom:2px;font-weight:700;`, true);
+    mark(AUTO_CONCLUSION, `color:${BLUE};font-weight:700;`, true);
+    mark(AUTO_REFERENCE, `background:${SOFT};color:${BLUE};padding:1px 4px;border-radius:3px;font-weight:600;`);
   }
   return escapeHtml(source).replace(/\u0000(\d+)\u0000/g, (_, index: string) => tokens[Number(index)]);
 }

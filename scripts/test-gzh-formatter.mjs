@@ -21,13 +21,21 @@ const manual = formatGzhArticle("手动标记测试\n\n**重点**、==浅色标�
 assert.match(manual.html, /font-weight:700/);
 assert.match(manual.html, /background:#F4F8FA/);
 assert.match(manual.html, /border-bottom:1px solid #4A86A0/);
-assert.match(manual.html, /border-bottom:1px dashed #4A86A0/);
+assert.match(manual.html, /border-bottom:1px dashed #4A86A0;padding-bottom:2px;font-weight:700/);
 assert.equal(occurrences(manual.html, "border-bottom:1px solid #4A86A0"), 2);
 
 const plainSource = "根据《中国共产党章程》和《中国共产党支部工作条例（试行）》，党员必须按时参加组织生活，不得无故缺席。";
 const automatic = formatGzhArticle(`自动标注测试\n\n${plainSource}`);
 assert.equal(occurrences(automatic.html, "border-bottom:1px dashed #4A86A0"), 2, "普通段落最多自动标注两处");
+assert.match(automatic.html, /padding-bottom:2px;font-weight:700/);
 assert.ok(textOf(automatic.html).includes(plainSource), "自动标注不得改动原文");
+
+const layeredSource = "根据《中国共产党章程》开展学习，关键在于把制度执行到位。";
+const layered = formatGzhArticle(`分层标注测试\n\n${layeredSource}`);
+assert.match(layered.html, /<strong style="color:#4A86A0;font-weight:700;">关键在于把制度执行到位<\/strong>/, "核心判断使用主题色加粗");
+assert.match(layered.html, /background:#F4F8FA;color:#4A86A0;padding:1px 4px/, "制度名称使用浅色底标注");
+assert.equal(occurrences(layered.html, "border-bottom:1px dashed #4A86A0"), 0, "无行动要求时不画多余虚线");
+assert.ok(textOf(layered.html).includes(layeredSource), "分层标注不得改动原文");
 
 const explicit = formatGzhArticle("显式优先测试\n\n__手工重点__和《中国共产党章程》应当同时保留。");
 assert.equal(occurrences(explicit.html, "border-bottom:1px dashed #4A86A0"), 0, "手工标记的段落不再自动标注");
