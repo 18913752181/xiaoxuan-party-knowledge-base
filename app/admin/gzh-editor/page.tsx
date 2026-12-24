@@ -191,7 +191,12 @@ export default function GzhEditorPage() {
           <label htmlFor="article-source" className="text-sm font-medium text-[#374151]">文章原文</label>
           <button type="button" onClick={clearSource} disabled={!source} className="min-h-10 rounded-lg border border-[#d1d5db] bg-white px-4 text-sm text-[#4b5563] transition-colors hover:border-[#9ca3af] hover:bg-[#f9fafb] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#059669] disabled:cursor-not-allowed disabled:opacity-40">清空内容</button>
         </div>
-        <textarea ref={sourceRef} id="article-source" value={source} onChange={(event) => { setSource(event.target.value); setMessage(""); }} placeholder={"在这里粘贴文章……\n\n支持 Markdown 和纯文本。\n01｜章节标题　## 章节标题　### 小标题　**加粗**　__下划线__"} spellCheck={false} className="mt-2 min-h-[58vh] w-full resize-y rounded-lg border border-[#d1d5db] bg-white p-5 text-base leading-8 outline-none placeholder:text-[#6b7280] focus:border-[#059669] focus:ring-2 focus:ring-[#a7f3d0]" />
+        <textarea ref={sourceRef} id="article-source" value={source} onChange={(event) => { setSource(event.target.value); setMessage(""); }} placeholder={"在这里粘贴文章……\n\n支持 Markdown 和纯文本。\n01｜章节标题　## 章节标题　### 小标题\n**重点**　==浅色标注==　__实线__　++虚线++"} spellCheck={false} className="mt-2 min-h-[58vh] w-full resize-y rounded-lg border border-[#d1d5db] bg-white p-5 text-base leading-8 outline-none placeholder:text-[#6b7280] focus:border-[#059669] focus:ring-2 focus:ring-[#a7f3d0]" />
+        <div className="mt-3 rounded-lg border border-dashed border-[#b9d5d7] bg-[#f4f9f9] px-4 py-3 text-xs leading-6 text-[#52666a]">
+          <p>“小宣”风格会自动提炼少量制度名称、要求词和重点短语，每段最多两处，只加样式、不改原文。</p>
+          <p className="mt-1">手动指定：<code>**重点**</code>　<code>==浅色标注==</code>　<code>__实线下划线__</code>　<code>++虚线下划线++</code></p>
+          <p className="mt-1">段首写“注意：”“核心结论：”“落实要点：”会生成对应提示块。</p>
+        </div>
         {message ? <p role="alert" className="mt-3 text-sm text-[#a43f35]">{message}</p> : null}
         <button type="button" onClick={openPreview} disabled={!source.trim()} className="mt-5 min-h-12 w-full rounded-[9px] bg-[#059669] px-6 text-sm font-bold text-white shadow-[0_3px_10px_rgba(5,150,105,0.28)] transition-colors hover:bg-[#047857] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#047857] disabled:cursor-not-allowed disabled:opacity-45">生成排版</button>
         <p className="mt-4 text-center text-xs leading-6 text-[#4b5563]">内容仅保存在当前浏览器，不会上传到公众号。</p>

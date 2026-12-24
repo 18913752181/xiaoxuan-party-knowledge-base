@@ -40,6 +40,7 @@ export function getGzhColors(layout: GzhLayout) {
 }
 
 const P = "margin:0 0 20px;font-size:16px;line-height:1.9;color:#262626;letter-spacing:0.2px;";
+const AUTO_EMPHASIS = /《[^《》\n]{2,40}》|“[^“”\n]{2,24}”|第一责任人|主体责任|直接责任|(?:必须|应当|不得|严禁|需要|重点|核心|注意)[\u4e00-\u9fffA-Za-z0-9（）()、]{2,16}|^[^，。；！？：:\n]{2,14}(?=：)/g;
 let BLUE: string = GZH_THEMES[0].primary;
 let TEAL: string = GZH_THEMES[0].secondary;
 let SOFT: string = GZH_THEMES[0].soft;
@@ -51,34 +52,59 @@ function escapeHtml(value: string) {
   })[char] || char);
 }
 
-function inline(value: string) {
+function inline(value: string, autoEmphasize = false) {
   const tokens: string[] = [];
-  const source = value.replace(/\*\*([^*]+)\*\*|__([^_]+)__/g, (_, bold: string, underline: string) => {
+  const addToken = (text: string, style: string, strong = false) => {
     const index = tokens.length;
-    tokens.push(bold
-      ? `<strong style="font-weight:700;">${escapeHtml(bold)}</strong>`
-      : `<span style="color:${BLUE};border-bottom:1px solid ${BLUE};">${escapeHtml(underline)}</span>`);
+    tokens.push(strong
+      ? `<strong style="${style}">${escapeHtml(text)}</strong>`
+      : `<span style="${style}">${escapeHtml(text)}</span>`);
     return `\u0000${index}\u0000`;
+  };
+  let source = value.replace(/\*\*([^*\n]+)\*\*|__([^_\n]+)__|==([^=\n]+)==|\+\+([^+\n]+)\+\+|<u>([^<>\n]+)<\/u>/gi, (_, bold: string, underline: string, highlight: string, dashed: string, htmlUnderline: string) => {
+    const text = bold || underline || highlight || dashed || htmlUnderline;
+    if (bold) return addToken(text, "font-weight:700;", true);
+    const style = highlight
+      ? `background:${SOFT};color:${BLUE};padding:0 3px;border-radius:2px;font-weight:600;`
+      : dashed
+        ? `color:${BLUE};border-bottom:1px dashed ${BLUE};font-weight:600;`
+        : `color:${BLUE};border-bottom:1px solid ${BLUE};`;
+    return addToken(text, style);
   });
+
+  // 自动标注只添加样式、不改原文；手工标记优先，每段最多两处。
+  if (autoEmphasize && tokens.length === 0 && value.length >= 16) {
+    let count = 0;
+    source = source.replace(AUTO_EMPHASIS, (text) => {
+      if (count >= 2) return text;
+      count += 1;
+      return addToken(text, `color:${BLUE};border-bottom:1px dashed ${BLUE};font-weight:600;`);
+    });
+  }
   return escapeHtml(source).replace(/\u0000(\d+)\u0000/g, (_, index: string) => tokens[Number(index)]);
 }
 
 function emphasized(value: string) {
-  // 只对制度名称和少量明确的关键称谓着色，避免自动加粗破坏正文层次。
-  return inline(value).replace(/《([^》]+)》/g, `<span style="color:${BLUE};border-bottom:1px solid ${BLUE};">《$1》</span>`)
-    .replace(/(第一责任人|主体责任|直接责任|“一岗双责”)/g, `<span style="border-bottom:1px solid ${BLUE};">$1</span>`);
+  return inline(value, true);
 }
 
 function paragraph(value: string) {
+  const note = /^(重点|核心结论|注意|提示|小宣提醒|落实要点)[：:]\s*([\s\S]+)$/.exec(value);
+  if (note) {
+    const warning = note[1] === "注意";
+    const background = warning ? "#FFF9E9" : note[1] === "落实要点" ? "#F0FAF7" : SOFT;
+    const accent = warning ? "#B98500" : BLUE;
+    return `<section style="margin:0 0 24px;padding:13px 16px;background:${background};border-left:3px solid ${accent};border-radius:0 5px 5px 0;"><p style="margin:0 0 5px;font-size:13px;font-weight:800;color:${accent};">${note[1]}</p><p style="margin:0;font-size:15px;line-height:1.85;color:#4A4A4A;">${emphasized(note[2])}</p></section>`;
+  }
   return `<p style="${P}">${emphasized(value)}</p>`;
 }
 
 function chapter(text: string, number: string) {
-  return `<section style="margin:38px 0 24px;text-align:center;"><p style="margin:0 0 10px;font-size:22px;line-height:1.3;font-weight:700;color:#222;">${escapeHtml(number)}</p><p style="margin:0;font-size:19px;line-height:1.55;font-weight:700;color:#222;">${inline(text)}</p></section>`;
+  return `<section style="margin:38px 0 24px;text-align:center;"><p style="margin:0 0 10px;font-size:22px;line-height:1.3;font-weight:700;color:#222;">${escapeHtml(number)}</p><p style="margin:0 0 10px;font-size:19px;line-height:1.55;font-weight:700;color:#222;">${inline(text)}</p><p aria-hidden="true" style="width:64px;margin:0 auto;border-bottom:1px dashed ${TEAL};"></p></section>`;
 }
 
 function subheading(text: string) {
-  return `<p style="margin:28px 0 16px;font-size:17px;line-height:1.7;font-weight:700;color:#262626;">${emphasized(text)}</p>`;
+  return `<p style="margin:28px 0 16px;padding:0 0 9px 10px;border-left:3px solid ${TEAL};border-bottom:1px dashed ${BORDER};font-size:17px;line-height:1.7;font-weight:700;color:#262626;">${emphasized(text)}</p>`;
 }
 
 function steps(items: { number: string; text: string }[]) {
@@ -86,12 +112,12 @@ function steps(items: { number: string; text: string }[]) {
     const split = /^(.{2,24}?)[：:]\s*(.+)$/.exec(text);
     const title = split ? split[1] : text;
     const description = split ? split[2] : "";
-    return `<section style="display:flex;align-items:flex-start;margin:0 0 20px;"><span style="flex:0 0 34px;margin-right:12px;font-size:25px;line-height:1.35;font-weight:700;color:${TEAL};">${escapeHtml(number.padStart(2, "0"))}</span><section style="flex:1;min-width:0;"><p style="margin:0;font-size:16px;line-height:1.8;font-weight:700;color:#262626;">${emphasized(title)}</p>${description ? `<p style="margin:4px 0 0;font-size:15px;line-height:1.85;color:#777;">${emphasized(description)}</p>` : ""}</section></section>`;
+    return `<section style="display:flex;align-items:flex-start;margin:0 0 20px;padding:0 0 16px;border-bottom:1px dashed ${BORDER};"><span style="flex:0 0 34px;margin-right:12px;font-size:25px;line-height:1.35;font-weight:700;color:${TEAL};">${escapeHtml(number.padStart(2, "0"))}</span><section style="flex:1;min-width:0;"><p style="margin:0;font-size:16px;line-height:1.8;font-weight:700;color:#262626;">${emphasized(title)}</p>${description ? `<p style="margin:4px 0 0;font-size:15px;line-height:1.85;color:#777;">${emphasized(description)}</p>` : ""}</section></section>`;
   }).join("")}</section>`;
 }
 
 function numberedList(items: { number: string; text: string }[]) {
-  return `<section style="margin:0 0 26px;">${items.map(({ number, text }) => `<section style="display:flex;align-items:flex-start;margin:0 0 16px;"><span style="flex:0 0 30px;margin-right:9px;font-size:16px;line-height:1.9;font-weight:700;color:${TEAL};">${escapeHtml(number)}.</span><p style="margin:0;flex:1;min-width:0;font-size:16px;line-height:1.9;color:#262626;letter-spacing:0.2px;">${emphasized(text)}</p></section>`).join("")}</section>`;
+  return `<section style="margin:0 0 26px;">${items.map(({ number, text }) => `<section style="display:flex;align-items:flex-start;margin:0 0 16px;padding:0 0 12px;border-bottom:1px dashed ${BORDER};"><span style="flex:0 0 30px;margin-right:9px;font-size:16px;line-height:1.9;font-weight:700;color:${TEAL};">${escapeHtml(number)}.</span><p style="margin:0;flex:1;min-width:0;font-size:16px;line-height:1.9;color:#262626;letter-spacing:0.2px;">${emphasized(text)}</p></section>`).join("")}</section>`;
 }
 
 function list(items: string[], reference = false) {
@@ -489,7 +515,7 @@ export function formatGzhArticle(source: string, titleOverride = "", theme: GzhT
   }
 
   const safeTitle = titleOverride.trim() || title || "未命名文章";
-  const header = `<section style="margin:0 0 32px;"><h1 style="margin:0 0 12px;font-size:24px;line-height:1.45;font-weight:700;color:#202020;letter-spacing:0.3px;">${inline(safeTitle)}</h1><p style="margin:0;font-size:14px;line-height:1.6;color:#9A9A9A;">小宣同志</p></section>`;
+  const header = `<section style="margin:0 0 32px;padding:20px 0 0;border-top:3px solid ${TEAL};border-bottom:1px solid #E8E8E8;"><p style="margin:0 0 10px;font-size:12px;line-height:1.6;color:#888888;letter-spacing:2px;">党务知识 · 专题学习</p><h1 style="margin:0 0 12px;font-size:24px;line-height:1.45;font-weight:700;color:#202020;letter-spacing:0.3px;">${inline(safeTitle)}</h1><p style="margin:0 0 18px;font-size:14px;line-height:1.6;color:#888888;">小宣同志</p></section>`;
   const footer = `<section style="margin:42px 0 0;"><p style="margin:0 0 22px;font-size:18px;line-height:1.6;">💗 💙 💚</p><p style="margin:0 0 10px;font-size:17px;line-height:1.9;font-weight:700;color:#999;">感谢你读到这里。如果这篇文章对你有所帮助，欢迎分享给有需要的朋友。</p><p style="margin:0 0 24px;font-size:17px;line-height:1.9;font-weight:700;color:#999;">你的每一次关注和分享都是小宣更新的动力！😊</p><p style="margin:0 0 22px;font-size:16px;line-height:1.8;font-weight:700;font-style:italic;color:#D97941;">党务学习资料持续整理更新中～　—— 小宣同志</p><p style="margin:0;font-size:14px;line-height:1.8;color:#999;">小宣同志<br>持续分享基层党务知识与实务参考。</p></section>`;
   const body = htmlBlocks.join("");
   return {
