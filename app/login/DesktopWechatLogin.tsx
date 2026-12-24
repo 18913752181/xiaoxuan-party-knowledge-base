@@ -122,7 +122,7 @@ export default function DesktopWechatLogin({ returnTo, disabled, agreementAccept
 
   return (
     <div className="text-center">
-      <h2 className="text-lg font-semibold text-brand-ink">使用微信扫码登录</h2>
+      <h2 className="sr-only">使用微信扫码登录</h2>
       {challenge ? (
         <div className="mt-4">
           {!ended ? <Image src={challenge.qr} alt="微信扫码登录二维码" width={208} height={208} unoptimized className="mx-auto h-[208px] w-[208px] rounded-lg bg-white" /> : null}
@@ -136,9 +136,9 @@ export default function DesktopWechatLogin({ returnTo, disabled, agreementAccept
           </div>
         </div>
       ) : (
-        <div className="mt-5">
+        <div>
           <button type="button" onClick={start} disabled={disabled || starting} className="flex h-12 w-full cursor-pointer items-center justify-center rounded-xl bg-[#07c160] font-medium text-white transition hover:bg-[#06ad56] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60">
-            {starting ? "正在生成二维码…" : "生成登录二维码"}
+            {starting ? "正在生成二维码…" : "使用微信扫一扫登录"}
           </button>
           <p className="mt-3 text-xs leading-5 text-neutral-500">请先勾选下方协议，再点击按钮生成二维码</p>
         </div>

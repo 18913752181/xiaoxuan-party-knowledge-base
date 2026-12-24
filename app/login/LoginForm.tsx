@@ -243,13 +243,10 @@ export default function LoginForm() {
           </button>
         </section>
       ) : (
-        <form onSubmit={verifyCode} className="rounded-2xl border border-brand-line bg-white p-6 shadow-soft sm:p-8">
-          <header className="text-center">
-            <h1 className="text-2xl font-semibold text-brand-ink">登录小宣资料库</h1>
-            <p className="mt-2 text-sm leading-6 text-neutral-500">新用户验证后自动注册，无需设置密码</p>
-          </header>
-
-          <div className="mt-7 grid grid-cols-2 rounded-xl bg-brand-gray p-1" aria-label="选择登录方式">
+        <>
+          <h1 className="mb-6 text-center text-2xl font-semibold text-brand-ink">登录小宣资料库</h1>
+          <form onSubmit={verifyCode} className="rounded-2xl border border-brand-line bg-white p-6 shadow-soft sm:p-7">
+          <div className="grid grid-cols-2 rounded-xl bg-brand-gray p-1" aria-label="选择登录方式">
             <button type="button" aria-pressed={method === "wechat"} onClick={() => selectMethod("wechat")} className={`group flex h-11 cursor-pointer items-center justify-center gap-2 rounded-lg border text-sm font-semibold transition-all duration-200 hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.98] ${method === "wechat" ? "border-[#07c160]/20 bg-white text-[#07c160] shadow-[0_5px_14px_rgba(7,193,96,0.16),inset_0_1px_0_#fff] hover:shadow-[0_8px_18px_rgba(7,193,96,0.24),inset_0_1px_0_#fff]" : "border-transparent text-neutral-500 hover:border-[#07c160]/25 hover:bg-white hover:text-[#07c160] hover:shadow-[0_7px_16px_rgba(7,193,96,0.18),inset_0_1px_0_#fff]"}`}>
               <WechatMark className="h-4 w-4 transition-transform duration-200 group-hover:scale-110" />微信登录
             </button>
@@ -258,7 +255,7 @@ export default function LoginForm() {
             </button>
           </div>
 
-          <div className="mt-6 min-h-[260px]">
+          <div className="mt-5">
             {!environmentReady ? <p className="py-20 text-center text-sm text-neutral-500">正在准备登录方式…</p> : null}
 
             {environmentReady && method === "wechat" && wechatMode === "qr" ? (
@@ -312,7 +309,7 @@ export default function LoginForm() {
           {error ? <div role="alert" className="mt-4 rounded-xl border border-[#ead5d0] bg-[#fff5f2] px-4 py-3 text-sm leading-6 text-[#9a5245]">{error}</div> : null}
           {message ? <div className="mt-4 rounded-xl border border-[#cfe4d5] bg-[#f1f8f3] px-4 py-3 text-sm leading-6 text-brand-sageDark">{message}</div> : null}
 
-          <div className="mt-6 flex items-start gap-2.5 border-t border-brand-line pt-5 text-[13px] leading-6 text-neutral-600">
+          <div className="mt-5 flex items-start gap-2.5 border-t border-brand-line pt-4 text-[13px] leading-6 text-neutral-600">
             <input id="login-agreement" type="checkbox" checked={agreementAccepted} onChange={(event) => { setAgreementAccepted(event.target.checked); if (event.target.checked) setError(""); }} className="mt-1 h-4 w-4 shrink-0 cursor-pointer accent-[#9a4650] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#9a4650]/30 focus-visible:ring-offset-2" />
             <p>
               <label htmlFor="login-agreement" className="cursor-pointer">我已阅读并同意</label>
@@ -321,7 +318,8 @@ export default function LoginForm() {
               <Link href="/privacy" target="_blank" rel="noopener noreferrer" className="ml-1 font-medium text-[#9a4650] underline decoration-[#9a4650]/35 underline-offset-4 hover:decoration-[#9a4650]">《隐私政策》</Link>
             </p>
           </div>
-        </form>
+          </form>
+        </>
       )}
 
       {showWechatOptions ? (
