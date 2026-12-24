@@ -330,6 +330,7 @@ export function formatGzhArticle(source: string, titleOverride = "", theme: GzhT
   let title = "";
   let bodyStart = 0;
   let inTemplate = false;
+  let lastNumericChapter = 0;
 
   while (bodyStart < lines.length && !lines[bodyStart].trim()) bodyStart += 1;
   if (bodyStart < lines.length) {
@@ -387,10 +388,13 @@ export function formatGzhArticle(source: string, titleOverride = "", theme: GzhT
 
     const markdownHeading = /^(#{1,6})\s+(.+)$/.exec(line);
     const plainChapter = chapterMatch(markdownHeading?.[2] || line);
-    if (markdownHeading || plainChapter || isSpecialHeading(line)) {
+    const numericChapter = Number(plainChapter?.number);
+    const resetsChapter = Boolean(!markdownHeading && plainChapter && Number.isFinite(numericChapter) && numericChapter <= lastNumericChapter);
+    if ((markdownHeading || plainChapter || isSpecialHeading(line)) && !resetsChapter) {
       const level = markdownHeading?.[1].length || 2;
       const text = plainChapter?.text || markdownHeading?.[2].trim() || line.replace(/[:：]$/, "");
       const number = plainChapter?.number || String(blocks.filter((block) => block.type === "chapter").length + 1);
+      if (Number.isFinite(numericChapter) && numericChapter > 0) lastNumericChapter = numericChapter;
       blocks.push(level >= 3 && !isSpecialHeading(line)
         ? { type: "subheading", text }
         : { type: "chapter", text, number });

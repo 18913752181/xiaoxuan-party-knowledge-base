@@ -53,6 +53,14 @@ assert.match(screenshotCase.html, />01<\/span>/);
 assert.match(screenshotCase.html, />02<\/span>/);
 assert.doesNotMatch(screenshotCase.html, /width:64px/);
 
+const zeroPaddedReset = formatGzhArticle("党组织关系转接\n02 原单位和现单位党组织分别需要做什么？\n01 原单位党组织\n应当及时整理入党申请人的有关材料。\n02 现单位党组织\n必须认真做好接收登记。\n03 后续正式章节\n正文内容。");
+assert.equal(zeroPaddedReset.headings, 2, "02→01 必须按分点处理，后续 03 仍应是正式章节");
+assert.equal(occurrences(zeroPaddedReset.html, "font-size:22px"), 2);
+assert.match(zeroPaddedReset.html, /后续正式章节/);
+
+const explicitReset = formatGzhArticle("明确标题测试\n02 第二章\n## 01 明确重新开始的小节\n正文内容。");
+assert.equal(explicitReset.headings, 2, "Markdown 标题允许明确重新编号");
+
 const ordinarySentence = formatGzhArticle("普通句子测试\n\n这条需要继续跟进的普通句子长度已经超过十六个字，不应随便画线。");
 assert.doesNotMatch(ordinarySentence.html, /border-bottom:1px dashed #4A86A0/);
 
