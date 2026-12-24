@@ -14,7 +14,7 @@ export default function LoginModal() {
   const [open, setOpen] = useState(false);
   const [instance, setInstance] = useState(0);
   const dialogRef = useRef<HTMLDivElement>(null);
-  const standalone = pathname === "/login" || pathname === "/terms" || pathname === "/privacy";
+  const standalone = pathname === "/login" || pathname === "/terms" || pathname === "/privacy" || pathname === "/me" || pathname.startsWith("/me/");
 
   useEffect(() => {
     const show = () => {
