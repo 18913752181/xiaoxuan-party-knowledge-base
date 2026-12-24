@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 type Challenge = { id: string; qr: string; checkCode: string; expiresAt: number };
 const endpoint = "/api/auth/wechat/qr";
 
-async function send(action: string, values: Record<string, string> = {}, signal?: AbortSignal) {
+async function send(action: string, values: Record<string, string | boolean> = {}, signal?: AbortSignal) {
   const response = await fetch(endpoint, {
     method: "POST", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ action, ...values }), cache: "no-store", signal
@@ -35,7 +35,7 @@ export default function DesktopWechatLogin({ returnTo, disabled, agreementAccept
     setStatus("");
     setChallenge(null);
     try {
-      const data = await send("start", { returnTo, agreementAccepted: "true" });
+      const data = await send("start", { returnTo, agreementAccepted: true });
       if (!data.id || !data.qr) throw new Error("二维码生成失败，请重试。");
       setChallenge(data);
       setStatus("pending");
