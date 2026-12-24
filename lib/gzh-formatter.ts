@@ -331,6 +331,7 @@ export function formatGzhArticle(source: string, titleOverride = "", theme: GzhT
   let bodyStart = 0;
   let inTemplate = false;
   let lastNumericChapter = 0;
+  let nestedNumericNext = 0;
 
   while (bodyStart < lines.length && !lines[bodyStart].trim()) bodyStart += 1;
   if (bodyStart < lines.length) {
@@ -382,6 +383,7 @@ export function formatGzhArticle(source: string, titleOverride = "", theme: GzhT
     if (standaloneNumber) {
       blocks.push({ type: "chapter", text: "", number: String(Number(standaloneNumber[1])) });
       inTemplate = false;
+      nestedNumericNext = 0;
       index += 1;
       continue;
     }
@@ -389,12 +391,16 @@ export function formatGzhArticle(source: string, titleOverride = "", theme: GzhT
     const markdownHeading = /^(#{1,6})\s+(.+)$/.exec(line);
     const plainChapter = chapterMatch(markdownHeading?.[2] || line);
     const numericChapter = Number(plainChapter?.number);
-    const resetsChapter = Boolean(!markdownHeading && plainChapter && Number.isFinite(numericChapter) && numericChapter <= lastNumericChapter);
+    const hasNumericChapter = Boolean(plainChapter?.number && Number.isFinite(numericChapter) && numericChapter > 0);
+    // 数字回落到 01 后开始嵌套分点；后续 02、03 即使夹着正文也仍属于这一组。
+    const continuesNestedNumericList = Boolean(!markdownHeading && hasNumericChapter && nestedNumericNext > 0 && numericChapter === nestedNumericNext);
+    const resetsChapter = Boolean(!markdownHeading && hasNumericChapter && (continuesNestedNumericList || numericChapter <= lastNumericChapter));
     if ((markdownHeading || plainChapter || isSpecialHeading(line)) && !resetsChapter) {
       const level = markdownHeading?.[1].length || 2;
       const text = plainChapter?.text || markdownHeading?.[2].trim() || line.replace(/[:：]$/, "");
       const number = plainChapter?.number || String(blocks.filter((block) => block.type === "chapter").length + 1);
-      if (Number.isFinite(numericChapter) && numericChapter > 0) lastNumericChapter = numericChapter;
+      if (hasNumericChapter) lastNumericChapter = numericChapter;
+      nestedNumericNext = 0;
       blocks.push(level >= 3 && !isSpecialHeading(line)
         ? { type: "subheading", text }
         : { type: "chapter", text, number });
@@ -436,6 +442,10 @@ export function formatGzhArticle(source: string, titleOverride = "", theme: GzhT
           index += 1;
         } else break;
         index += 1;
+      }
+      const lastItemNumber = Number(items[items.length - 1]?.number);
+      if (lastNumericChapter > 0 && Number.isInteger(lastItemNumber) && lastItemNumber > 0) {
+        nestedNumericNext = lastItemNumber + 1;
       }
       blocks.push({ type: "steps", items });
       continue;

@@ -45,18 +45,25 @@ assert.doesNotMatch(structure.html, /width:64px/);
 assert.doesNotMatch(structure.html, /border-bottom:1px dashed #D7E5EA/);
 assert.match(structure.html, /border-left:3px solid #4FB3B3/);
 
-// 用户截图场景：02 是章节，下面的 1、2 是分点，不能再提升为章节。
-const screenshotCase = formatGzhArticle("党组织关系转接\n02 原单位和现单位党组织分别需要做什么？\n1 原单位党组织\n应当及时向党员本人说明转接要求。\n2 现单位党组织\n必须及时核验党员组织关系介绍信。");
+// 用户截图场景：02 是章节，下面的 1、2、3 是分点，不能再提升为章节。
+const screenshotCase = formatGzhArticle("党组织关系转接\n02 原单位和现单位党组织分别需要做什么？\n1 原单位党组织\n应当及时向党员本人说明转接要求。\n2 现单位党组织\n必须及时核验党员组织关系介绍信。\n3 其他有关党组织\n应当按照规定做好衔接工作。");
 assert.equal(screenshotCase.headings, 1, "普通数字分点不得误识别为章节");
 assert.equal(occurrences(screenshotCase.html, "font-size:22px"), 1, "只能保留一个章节编号");
 assert.match(screenshotCase.html, />01<\/span>/);
 assert.match(screenshotCase.html, />02<\/span>/);
+assert.match(screenshotCase.html, />03<\/span>/);
 assert.doesNotMatch(screenshotCase.html, /width:64px/);
 
-const zeroPaddedReset = formatGzhArticle("党组织关系转接\n02 原单位和现单位党组织分别需要做什么？\n01 原单位党组织\n应当及时整理入党申请人的有关材料。\n02 现单位党组织\n必须认真做好接收登记。\n03 后续正式章节\n正文内容。");
-assert.equal(zeroPaddedReset.headings, 2, "02→01 必须按分点处理，后续 03 仍应是正式章节");
-assert.equal(occurrences(zeroPaddedReset.html, "font-size:22px"), 2);
-assert.match(zeroPaddedReset.html, /后续正式章节/);
+const zeroPaddedSequence = formatGzhArticle("党组织关系转接\n02 原单位和现单位党组织分别需要做什么？\n01 原单位党组织\n应当及时整理入党申请人的有关材料。\n02 现单位党组织\n必须认真做好接收登记。\n03 其他有关党组织\n应当按照规定做好衔接工作。");
+assert.equal(zeroPaddedSequence.headings, 1, "02→01 后的 02、03 都必须保持为分点");
+assert.equal(occurrences(zeroPaddedSequence.html, "font-size:22px"), 1);
+assert.match(zeroPaddedSequence.html, />01<\/span>/);
+assert.match(zeroPaddedSequence.html, />02<\/span>/);
+assert.match(zeroPaddedSequence.html, />03<\/span>/);
+
+const explicitFollowingChapter = formatGzhArticle("明确后续章节\n02 第二章\n01 第一个分点\n分点正文。\n02 第二个分点\n分点正文。\n## 03 后续正式章节\n正文内容。");
+assert.equal(explicitFollowingChapter.headings, 2, "Markdown 标题可结束嵌套分点并开始正式章节");
+assert.match(explicitFollowingChapter.html, /后续正式章节/);
 
 const explicitReset = formatGzhArticle("明确标题测试\n02 第二章\n## 01 明确重新开始的小节\n正文内容。");
 assert.equal(explicitReset.headings, 2, "Markdown 标题允许明确重新编号");
