@@ -40,8 +40,9 @@ export function getGzhColors(layout: GzhLayout) {
 }
 
 const P = "margin:0 0 20px;font-size:16px;line-height:1.9;color:#262626;letter-spacing:0.2px;";
+const EMPHASIS_GREEN = "#43A891";
 const AUTO_REQUIREMENT = /“[^“”\n]{2,24}”|第一责任人|主体责任|直接责任|(?:必须|应当|不得|严禁)[\u4e00-\u9fffA-Za-z0-9（）()、]{2,14}/g;
-const AUTO_ACTION = /^(?:及时|认真|严格|扎实|规范|妥善|主动|积极|切实|全面|持续|重点)?(?:做好|落实|推进|整理|移交|登记|接收|审核|开展|建立|完善|加强|执行|核验|抓好)[\u4e00-\u9fffA-Za-z0-9（）()、]{2,14}/;
+const AUTO_ACTION = /(?:及时|认真|严格|扎实|规范|妥善|主动|积极|切实|全面|持续|重点)?(?:做好|落实|推进|整理|移交|登记|接收|审核|开展|建立|完善|加强|执行|核验|抓好)[\u4e00-\u9fffA-Za-z0-9（）()、]{2,14}/g;
 const AUTO_CONCLUSION = /(?:关键在于|核心是|本质是|重点是|最重要的是|不能仅仅|不能只是)[\u4e00-\u9fffA-Za-z0-9（）()、]{2,18}/g;
 const AUTO_REFERENCE = /《[^《》\n]{2,40}》/g;
 const AUTO_LEAD = /^[\u4e00-\u9fffA-Za-z0-9]{4,16}(?=[，：])/;
@@ -71,12 +72,12 @@ function inline(value: string, autoEmphasize = false) {
     const style = highlight
       ? `background:${SOFT};color:${BLUE};padding:1px 4px;border-radius:3px;font-weight:600;`
       : dashed
-        ? `color:${BLUE};border-bottom:1px dashed ${BLUE};padding-bottom:2px;font-weight:700;`
+        ? `color:${EMPHASIS_GREEN};border-bottom:1px dashed ${EMPHASIS_GREEN};padding-bottom:2px;font-weight:700;`
         : `color:${BLUE};border-bottom:1px solid ${BLUE};padding-bottom:2px;font-weight:600;`;
     return addToken(text, style);
   });
 
-  // 三层重点：行动要求画虚线，核心判断加粗，制度名称加浅色底；每段最多两处。
+  // 三层重点：行动要求画绿色虚线，核心判断加粗，制度名称加浅色底；每段最多两处。
   if (autoEmphasize && tokens.length === 0 && value.length >= 8) {
     let count = 0;
     const mark = (pattern: RegExp, style: string, strong = false) => {
@@ -86,10 +87,10 @@ function inline(value: string, autoEmphasize = false) {
         return addToken(text, style, strong);
       });
     };
-    mark(AUTO_REQUIREMENT, `color:${BLUE};border-bottom:1px dashed ${BLUE};padding-bottom:2px;font-weight:700;`, true);
-    mark(AUTO_ACTION, `color:${BLUE};border-bottom:1px dashed ${BLUE};padding-bottom:2px;font-weight:700;`, true);
+    mark(AUTO_REQUIREMENT, `color:${EMPHASIS_GREEN};border-bottom:1px dashed ${EMPHASIS_GREEN};padding-bottom:2px;font-weight:700;`, true);
     mark(AUTO_CONCLUSION, `color:${BLUE};font-weight:700;`, true);
     mark(AUTO_REFERENCE, `background:${SOFT};color:${BLUE};padding:1px 4px;border-radius:3px;font-weight:600;`);
+    mark(AUTO_ACTION, `color:${EMPHASIS_GREEN};border-bottom:1px dashed ${EMPHASIS_GREEN};padding-bottom:2px;font-weight:700;`, true);
     if (count === 0) mark(AUTO_LEAD, `color:${BLUE};font-weight:700;`, true);
   }
   return escapeHtml(source).replace(/\u0000(\d+)\u0000/g, (_, index: string) => tokens[Number(index)]);

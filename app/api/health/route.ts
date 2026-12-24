@@ -6,6 +6,6 @@ export async function GET() {
   return NextResponse.json({
     status: "ok",
     service: "xiaoxuan-party-knowledge-base",
-    gzhFormatterVersion: "2026.12.24-ordinary-emphasis",
+    gzhFormatterVersion: "2026.12.24-green-underlines",
   });
 }

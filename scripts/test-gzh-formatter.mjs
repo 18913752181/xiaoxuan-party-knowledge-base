@@ -21,12 +21,12 @@ const manual = formatGzhArticle("手动标记测试\n\n**重点**、==浅色标�
 assert.match(manual.html, /font-weight:700/);
 assert.match(manual.html, /background:#F4F8FA/);
 assert.match(manual.html, /border-bottom:1px solid #4A86A0/);
-assert.match(manual.html, /border-bottom:1px dashed #4A86A0;padding-bottom:2px;font-weight:700/);
+assert.match(manual.html, /border-bottom:1px dashed #43A891;padding-bottom:2px;font-weight:700/);
 assert.equal(occurrences(manual.html, "border-bottom:1px solid #4A86A0"), 2);
 
 const plainSource = "根据《中国共产党章程》和《中国共产党支部工作条例（试行）》，党员必须按时参加组织生活，不得无故缺席。";
 const automatic = formatGzhArticle(`自动标注测试\n\n${plainSource}`);
-assert.equal(occurrences(automatic.html, "border-bottom:1px dashed #4A86A0"), 2, "普通段落最多自动标注两处");
+assert.equal(occurrences(automatic.html, "border-bottom:1px dashed #43A891"), 2, "普通段落最多自动标注两处");
 assert.match(automatic.html, /padding-bottom:2px;font-weight:700/);
 assert.ok(textOf(automatic.html).includes(plainSource), "自动标注不得改动原文");
 
@@ -34,29 +34,32 @@ const layeredSource = "根据《中国共产党章程》开展学习，关键在
 const layered = formatGzhArticle(`分层标注测试\n\n${layeredSource}`);
 assert.match(layered.html, /<strong style="color:#4A86A0;font-weight:700;">关键在于把制度执行到位<\/strong>/, "核心判断使用主题色加粗");
 assert.match(layered.html, /background:#F4F8FA;color:#4A86A0;padding:1px 4px/, "制度名称使用浅色底标注");
-assert.equal(occurrences(layered.html, "border-bottom:1px dashed #4A86A0"), 0, "无行动要求时不画多余虚线");
+assert.equal(occurrences(layered.html, "border-bottom:1px dashed #43A891"), 0, "无行动要求时不画多余虚线");
 assert.ok(textOf(layered.html).includes(layeredSource), "分层标注不得改动原文");
 
 const actionSource = "及时整理入党申请人的有关材料，并做好移交工作。";
 const action = formatGzhArticle(`普通行动句测试\n\n${actionSource}`);
-assert.match(action.html, /<strong style="color:#4A86A0;border-bottom:1px dashed #4A86A0;padding-bottom:2px;font-weight:700;">及时整理入党申请人的有关材料<\/strong>/, "普通行动句也应有加粗虚线重点");
+assert.match(action.html, /<strong style="color:#43A891;border-bottom:1px dashed #43A891;padding-bottom:2px;font-weight:700;">及时整理入党申请人的有关材料<\/strong>/, "普通行动句也应有加粗虚线重点");
 assert.ok(textOf(action.html).includes(actionSource));
 
+const inlineAction = formatGzhArticle("句中行动句测试\n\n原单位党组织及时整理入党申请人的有关材料，并做好移交工作。");
+assert.match(inlineAction.html, /<strong style="color:#43A891;border-bottom:1px dashed #43A891;padding-bottom:2px;font-weight:700;">及时整理入党申请人的有关材料<\/strong>/, "句中的普通行动要求也使用绿色虚线");
+
 const shortAction = formatGzhArticle("短行动句测试\n\n认真做好接收登记。");
-assert.match(shortAction.html, /<strong style="color:#4A86A0;border-bottom:1px dashed #4A86A0;padding-bottom:2px;font-weight:700;">认真做好接收登记<\/strong>/, "简短行动句也应保留重点");
+assert.match(shortAction.html, /<strong style="color:#43A891;border-bottom:1px dashed #43A891;padding-bottom:2px;font-weight:700;">认真做好接收登记<\/strong>/, "简短行动句也应保留重点");
 
 const lead = formatGzhArticle("普通导语测试\n\n支部工作要形成闭环，确保每项任务都有人跟进。");
 assert.match(lead.html, /<strong style="color:#4A86A0;font-weight:700;">支部工作要形成闭环<\/strong>/, "无特殊关键词时使用段落导语作为重点");
 
 const explicit = formatGzhArticle("显式优先测试\n\n__手工重点__和《中国共产党章程》应当同时保留。");
-assert.equal(occurrences(explicit.html, "border-bottom:1px dashed #4A86A0"), 0, "手工标记的段落不再自动标注");
+assert.equal(occurrences(explicit.html, "border-bottom:1px dashed #43A891"), 0, "手工标记的段落不再自动标注");
 assert.match(explicit.html, /手工重点/);
 assert.match(explicit.html, /中国共产党章程/);
 
 const note = formatGzhArticle("提示块测试\n\n注意：党员不得无正当理由缺席组织生活，应当提前履行请假手续。");
 assert.match(note.html, /background:#FFF9E9/);
 assert.match(note.html, />注意</);
-assert.match(note.html, /border-bottom:1px dashed #4A86A0/);
+assert.match(note.html, /border-bottom:1px dashed #43A891/);
 
 const structure = formatGzhArticle("结构测试\n\n## 第一章\n\n### 具体要求\n\n1. 应当按照规定完成学习任务。\n2. 必须及时整理学习记录。");
 assert.equal(structure.headings, 1);
@@ -89,10 +92,10 @@ const explicitReset = formatGzhArticle("明确标题测试\n02 第二章\n## 01 
 assert.equal(explicitReset.headings, 2, "Markdown 标题允许明确重新编号");
 
 const ordinarySentence = formatGzhArticle("普通句子测试\n\n这条需要继续跟进的普通句子长度已经超过十六个字，不应随便画线。");
-assert.doesNotMatch(ordinarySentence.html, /border-bottom:1px dashed #4A86A0/);
+assert.doesNotMatch(ordinarySentence.html, /border-bottom:1px dashed #43A891/);
 
 const red = formatGzhArticle("配色测试\n\n党员应当认真参加组织生活，带头落实支部决议。", "", "party-red", "xiaoxuan");
-assert.match(red.html, /border-bottom:1px dashed #B44A45/);
+assert.match(red.html, /border-bottom:1px dashed #43A891/);
 assert.match(red.html, /border-top:3px solid #C46A5E/);
 
 const xuanzhi = formatGzhArticle("宣知测试\n\n++会议记录++应当真实完整，==重点问题==要持续跟进。", "", "fresh", "xuanzhi");
