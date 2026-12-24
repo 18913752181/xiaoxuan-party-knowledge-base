@@ -252,8 +252,8 @@ export default function LoginForm({ modal = false, redirectTo = "", onSuccess }:
         </section>
       ) : (
         <>
-          <h1 className="mb-6 text-center text-2xl font-semibold text-brand-ink">小宣资料库</h1>
-          <form onSubmit={verifyCode} className="rounded-2xl border border-brand-line bg-white p-6 shadow-soft sm:p-7">
+          {!modal ? <h1 className="mb-6 text-center text-2xl font-semibold text-brand-ink">小宣资料库</h1> : null}
+          <form onSubmit={verifyCode} className={`rounded-2xl border border-brand-line bg-white p-6 shadow-soft sm:p-7 ${modal ? "pt-14 sm:pt-14" : ""}`}>
           <div className="grid grid-cols-2 rounded-xl bg-brand-gray p-1" aria-label="选择登录方式">
             <button type="button" aria-pressed={method === "wechat"} onClick={() => selectMethod("wechat")} className={`group flex h-11 cursor-pointer items-center justify-center gap-2 rounded-lg border text-sm font-semibold transition-all duration-200 hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.98] ${method === "wechat" ? "border-[#07c160]/20 bg-white text-[#07c160] shadow-[0_5px_14px_rgba(7,193,96,0.16),inset_0_1px_0_#fff] hover:shadow-[0_8px_18px_rgba(7,193,96,0.24),inset_0_1px_0_#fff]" : "border-transparent text-neutral-500 hover:border-[#07c160]/25 hover:bg-white hover:text-[#07c160] hover:shadow-[0_7px_16px_rgba(7,193,96,0.18),inset_0_1px_0_#fff]"}`}>
               <WechatMark className="h-4 w-4 transition-transform duration-200 group-hover:scale-110" />微信登录
