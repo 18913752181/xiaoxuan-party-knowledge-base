@@ -25,7 +25,8 @@ async function testDocumentAndService() {
   const types = load("lib/production/types.ts");
   const extract = load("lib/production/extract.ts", { "./types": types });
   const document = load("lib/production/document.ts");
-  const deepseek = load("lib/production/deepseek.ts");
+  const publicDetail = load("lib/public-detail.ts");
+  const deepseek = load("lib/production/deepseek.ts", { "../public-detail": publicDetail });
   const calls = [];
   let item;
   const db = {
@@ -71,8 +72,8 @@ async function testDocumentAndService() {
       assert.equal(url, "https://deepseek.test/v1/chat/completions");
       aiRequest = JSON.parse(init.body);
       return new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify({
-        review: "正文格式已检查，占位符需替换。", topic: "换届选举", summary: "DeepSeek 生成的资料简介",
-        tags: ["换届", "选举"], stage: "会前准备", scenarios: "适用于党支部换届资料核对。",
+        review: "正文格式已检查，占位符需替换。", topic: "换届选举", summary: "党支部换届选举工作流程简介",
+        tags: ["换届", "选举", "DeepSeek 检查"], stage: "会前准备", scenarios: "适用于党支部换届资料核对。",
         policyBasis: "《不得虚构的制度》", notices: "替换占位符后使用。", faq: "", note: "人工核对后再上传。",
         previous: "", next: "", organizationLevels: "党支部", workSections: "组织工作", workItems: "换届选举"
       }) } }] }), { status: 200, headers: { "Content-Type": "application/json" } });
@@ -91,12 +92,14 @@ async function testDocumentAndService() {
     assert.equal(item.line, "material");
     assert.equal(item.rights, "original");
     assert.equal(item.topic, "换届选举");
-    assert.equal(item.summary, "DeepSeek 生成的资料简介");
+    assert.equal(item.summary, "党支部换届选举工作流程简介");
     assert.equal(item.analysis_method, "deepseek");
     assert(item.analysis.includes("占位符需替换"));
     assert.deepEqual(item.tags, ["换届", "选举"]);
     assert.equal(item.staged_file.form.scenarios, "适用于党支部换届资料核对。");
-    assert.equal(item.staged_file.form.notices, "替换占位符后使用。");
+    assert.equal(item.staged_file.form.notices, "", "内部处理提示不得进入用户详情");
+    assert.equal(item.staged_file.form.note, "", "人工核对提示不得进入用户详情");
+    assert(!/占位符|人工核对|DeepSeek|\bAI\b/i.test(Object.values(item.staged_file.form).join("\n")), "用户详情不得包含内部处理措辞");
     assert.equal(item.staged_file.form.workItems, "换届选举");
     assert.equal(item.staged_file.form.policyBasis, "", "不得写入原文没有的制度依据");
     assert.equal(aiRequest.model, "deepseek-chat");
@@ -169,6 +172,7 @@ function prepareBrowserApp(root) {
   write(root, "components/admin/MaterialEditSection.tsx", fs.readFileSync(path.join(ROOT, "components", "admin", "MaterialEditSection.tsx"), "utf8"));
   write(root, "components/WorkClassificationFields.tsx", fs.readFileSync(path.join(ROOT, "components", "WorkClassificationFields.tsx"), "utf8"));
   write(root, "lib/work-panorama.ts", fs.readFileSync(path.join(ROOT, "lib", "work-panorama.ts"), "utf8"));
+  write(root, "lib/public-detail.ts", fs.readFileSync(path.join(ROOT, "lib", "public-detail.ts"), "utf8"));
   write(root, "app/api/admin/topics/route.ts", `import { NextResponse } from "next/server";
 export async function GET() { return NextResponse.json({ topics: ["支部建设", "换届选举"] }); }
 `);
@@ -184,10 +188,10 @@ export async function GET(request: Request) {
   if (!id) return NextResponse.json({ error: "模拟列表数据库故障" }, { status: 503 });
   return NextResponse.json({ item: {
     id, source_id: "xiaoxuan-manual-files", title: "党支部换届选举工作流程", topic: "换届选举",
-    summary: "DeepSeek 生成的资料简介", tags: ["换届", "选举"], status: "pending", revision: 1,
+    summary: "党支部换届选举工作流程简介", tags: ["换届", "选举"], status: "pending", revision: 1,
     analysis_method: "deepseek", analysis: "DeepSeek 已完成辅助检查并生成待审详情。正文格式已检查，占位符需替换。", policy_basis: "",
     staged_file: { name: "【小宣资料库】党支部换届选举工作流程.docx", path: id + ".docx", sha256: "test", form: {
-      topic: "换届选举", summary: "DeepSeek 生成的资料简介", tags: "换届、选举", stage: "会前准备",
+      topic: "换届选举", summary: "党支部换届选举工作流程简介", tags: "换届、选举", stage: "会前准备",
       scenarios: "适用于党支部换届资料核对。", policyBasis: "", notices: "替换占位符后使用。", faq: "", note: "人工核对后再上传。",
       previous: "", next: "", organizationLevels: "党支部工作", workSections: "支部建设", workItems: "支部换届"
     } }
@@ -353,14 +357,15 @@ async function testBrowser() {
 
     const detailUrl = `http://127.0.0.1:${PORT}/admin/new?draft=12345678-1234-1234-1234-123456789012`;
     await cdp.send("Page.navigate", { url: detailUrl });
-    await waitFor(cdp, `document.readyState === "complete" && document.body.innerText.includes("DeepSeek 已检查并生成待审资料详情")`, "DeepSeek 待审详情显示");
+    await waitFor(cdp, `document.readyState === "complete" && Array.from(document.querySelectorAll("label")).some((label) => label.textContent.includes("一句话简介") && label.querySelector("input").value === "党支部换届选举工作流程简介")`, "用户详情载入");
     assert.equal(await evaluate(cdp, `document.querySelector("h1").textContent`), "待审资料详情");
-    assert.equal(await evaluate(cdp, `Array.from(document.querySelectorAll("label")).find((label) => label.textContent.includes("一句话简介")).querySelector("input").value`), "DeepSeek 生成的资料简介");
     assert.equal(await evaluate(cdp, `Array.from(document.querySelectorAll("label")).find((label) => label.textContent.includes("适用场景")).querySelector("textarea").value`), "适用于党支部换届资料核对。");
-    assert.equal(await evaluate(cdp, `Array.from(document.querySelectorAll("label")).find((label) => label.textContent.includes("填写说明与注意事项")).querySelector("textarea").value`), "替换占位符后使用。");
+    assert.equal(await evaluate(cdp, `Array.from(document.querySelectorAll("label")).find((label) => label.textContent.includes("填写说明与注意事项")).querySelector("textarea").value`), "");
+    assert.equal(await evaluate(cdp, `Array.from(document.querySelectorAll("label")).find((label) => label.textContent.includes("小宣提醒")).querySelector("textarea").value`), "");
+    assert.equal(await evaluate(cdp, `/占位符|人工核对|DeepSeek|\\bAI\\b/i.test(document.body.innerText)`), false, "详情页不得展示内部处理措辞");
     const detailScreenshot = await cdp.send("Page.captureScreenshot", { format: "png", captureBeyondViewport: true });
-    fs.writeFileSync(path.join(ROOT, "preview-checks", "deepseek-detail.png"), Buffer.from(detailScreenshot.data, "base64"));
-    console.log("通过：原核对资料详情页展示 DeepSeek 检查结果，并载入简介、适用场景和填写说明。");
+    fs.writeFileSync(path.join(ROOT, "preview-checks", "public-detail-clean.png"), Buffer.from(detailScreenshot.data, "base64"));
+    console.log("通过：详情页只显示用户可读内容，旧数据中的占位符、人工核对和模型检查措辞也会被过滤。");
   } finally {
     if (cdp) cdp.close();
     stop(chrome);

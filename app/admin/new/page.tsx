@@ -6,6 +6,7 @@ import { useEffect, useMemo, useState, type InputHTMLAttributes } from "react";
 import type { Material } from "@/lib/types";
 import type { Candidate } from "@/lib/production/types";
 import { WorkClassificationFields } from "@/components/WorkClassificationFields";
+import { publicDetailText } from "@/lib/public-detail";
 
 const statusOptions = [
   { value: "draft", label: "草稿" },
@@ -181,9 +182,12 @@ function NewMaterialForm({ draftId }: { draftId: string }) {
         setForm({
           ...emptyForm, stage: item.tags.includes("补选启动") ? "补选启动" : "",
           scenarios: sections.get("适用场景") || "", notices: sections.get("填写说明") || "", note: sections.get("小宣提醒") || "", faq: sections.get("常见问题") || "",
-          ...Object.fromEntries(Object.entries(prepared).filter(([key, value]) => key in emptyForm && typeof value === "string")),
-          title: item.title, topic: item.topic, summary: item.summary, tags: item.tags.join("、"),
-          policyBasis: item.policy_basis.replace(/》第十八条：https?:/g, "》｜https:"),
+          ...Object.fromEntries(Object.entries(prepared)
+            .filter(([key, value]) => key in emptyForm && typeof value === "string")
+            .map(([key, value]) => [key, publicDetailText(value)])),
+          title: item.title, topic: item.topic, summary: publicDetailText(item.summary),
+          tags: item.tags.map((tag) => publicDetailText(tag, 20)).filter(Boolean).join("、"),
+          policyBasis: publicDetailText(item.policy_basis.replace(/》第十八条：https?:/g, "》｜https:")),
           status: "published"
         });
         setIsVip(prepared.isVip === true);
@@ -361,10 +365,6 @@ function NewMaterialForm({ draftId }: { draftId: string }) {
         <h1 className="mt-4 text-3xl font-semibold">{draftId ? "待审资料详情" : "资料管理中心"}</h1>
         <p className="mt-3 text-sm leading-7 text-[#6d746f]">{draftId ? "核对附件和资料信息，确认后上传到资料库。" : "上传资料文件，补充知识说明，形成可下载、可检索、可关联的资料节点。"}</p>
 
-        {draft ? <section aria-label="DeepSeek 检查结果" className="mt-5 rounded-2xl border border-[#dce7df] bg-[#f4f8f5] p-4 text-sm leading-6 text-[#465c50]">
-          <h2 className="font-semibold">{draft.analysis_method === "deepseek" ? "DeepSeek 已检查并生成待审资料详情" : "DeepSeek 未完成检查，请人工核对"}</h2>
-          <p className="mt-2 whitespace-pre-wrap">{draft.analysis}</p>
-        </section> : null}
         {uploadSuccess ? <p role="status" className="mt-4 text-sm font-medium text-[#486455]">{uploadSuccess}</p> : null}
         {draftId && !draft ? <p role="status" className="mt-5 text-sm">{status}</p> : <>
         <Section title="一、上传资料文件">
