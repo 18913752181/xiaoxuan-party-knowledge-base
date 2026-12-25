@@ -39,6 +39,8 @@ export default function MaterialPurchaseCheckout({ material, hasPreview = false,
   const [showCopyField, setShowCopyField] = useState(false);
   const [busy, setBusy] = useState(false);
   const [order, setOrder] = useState("");
+  const [annualOrder, setAnnualOrder] = useState(false);
+  const [annualResume, setAnnualResume] = useState<Record<string, string> | null>(null);
   const [qr, setQr] = useState("");
   const [pollNonce, setPollNonce] = useState(0);
   const dialog = useRef<HTMLDialogElement>(null);
@@ -53,7 +55,8 @@ export default function MaterialPurchaseCheckout({ material, hasPreview = false,
     setBrowserLink("");
     setShowCopyField(false);
     const params = new URLSearchParams(location.search);
-    if (params.get("plan") === "single") setPlan("single");
+    const requestedPlan = params.get("plan");
+    if (requestedPlan === "single" || requestedPlan === "pair" || requestedPlan === "annual") setPlan(requestedPlan);
     if (params.get("jsapi") === "error") setMessage("微信授权未完成，请重试。");
     fetch(endpoint, { signal: ctrl.signal, cache: "no-store" })
       .then(async (response) => {
@@ -63,6 +66,8 @@ export default function MaterialPurchaseCheckout({ material, hasPreview = false,
         if (ctrl.signal.aborted) return;
         setAccess(data);
         if (data.pendingOrder && !data.allowed) {
+          setAnnualOrder(false);
+          setAnnualResume(null);
           setOrder(data.pendingOrder);
           if (data.codeUrl) setQr(qrUrl(data.codeUrl));
         } else if (!data.allowed && data.remaining > 0 && !dialog.current?.open) dialog.current?.showModal();
@@ -78,19 +83,38 @@ export default function MaterialPurchaseCheckout({ material, hasPreview = false,
     let attempts = 0;
     async function poll() {
       try {
-        const r = await fetch(endpoint + "&order=" + encodeURIComponent(order), { signal: ctrl.signal, cache: "no-store" });
+        const url = annualOrder
+          ? "/api/payments/orders/" + encodeURIComponent(order)
+          : endpoint + "&order=" + encodeURIComponent(order);
+        const r = await fetch(url, { signal: ctrl.signal, cache: "no-store" });
         if (ctrl.signal.aborted) return;
         if (r.status === 404 || r.status === 401) {
-          setOrder(""); setQr("");
+          setOrder(""); setQr(""); setAnnualOrder(false); setAnnualResume(null);
           if (r.status === 401) setGuest(true);
           return;
         }
-        if (r.ok) {
+        if (r.ok && annualOrder) {
+          const data: { order?: { status?: string } } = await r.json();
+          const status = data.order?.status;
+          if (status === "paid") {
+            const check = await fetch(endpoint, { signal: ctrl.signal, cache: "no-store" });
+            if (check.ok) setAccess(await check.json());
+            else setAccess((current) => current ? { ...current, allowed: true, status: "paid", pendingOrder: null, codeUrl: null, resume: null } : current);
+            setOrder(""); setQr(""); setAnnualOrder(false); setAnnualResume(null);
+            setMessage("支付成功，年度会员已开通，可以下载文件了。");
+            return;
+          }
+          if (["failed", "refunded", "closed"].includes(status || "")) {
+            setOrder(""); setQr(""); setAnnualOrder(false); setAnnualResume(null);
+            setMessage("订单未完成，可重新购买。");
+            return;
+          }
+        } else if (r.ok) {
           const next: Access = await r.json();
           if (ctrl.signal.aborted) return;
           setAccess(next);
           if (next.allowed || ["failed","refunded","closed"].includes(next.status || "")) {
-            setOrder(""); setQr("");
+            setOrder(""); setQr(""); setAnnualOrder(false); setAnnualResume(null);
             setMessage(next.allowed ? "支付成功，可以下载文件了。" : "订单未完成，可重新购买。");
             return;
           }
@@ -101,17 +125,21 @@ export default function MaterialPurchaseCheckout({ material, hasPreview = false,
     }
     void poll();
     return () => { ctrl.abort(); clearTimeout(timer); };
-  }, [order, endpoint, access?.allowed, pollNonce]);
+  }, [order, annualOrder, endpoint, access?.allowed, pollNonce]);
 
   async function purchase() {
     if (!access || order || inFlight.current) return;
     inFlight.current = true;
     setBusy(true); setMessage("");
     try {
+      const annual = !bundleLive && plan === "annual";
       const jsapi = access.jsapi && /MicroMessenger/i.test(navigator.userAgent);
-      const r = await fetch("/api/payments/materials", {
+      const url = annual
+        ? (jsapi ? "/api/payments/wechat/jsapi/orders" : "/api/payments/wechat/orders")
+        : "/api/payments/materials";
+      const r = await fetch(url, {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ slug, plan: bundleLive ? "bundle" : plan, jsapi })
+        body: JSON.stringify(annual ? { planCode: "annual" } : { slug, plan: bundleLive ? "bundle" : plan, jsapi })
       });
       const data = await r.json();
       if (data.needOAuth) {
@@ -120,6 +148,8 @@ export default function MaterialPurchaseCheckout({ material, hasPreview = false,
       }
       if (r.status === 401) { setGuest(true); return; }
       if (!r.ok) throw Error(data.error || "创建订单失败。");
+      setAnnualOrder(annual);
+      setAnnualResume(annual && data.payParams ? data.payParams : null);
       setOrder(data.outTradeNo);
       if (data.payParams) {
         await invokeWechat(data.payParams);
@@ -136,14 +166,16 @@ export default function MaterialPurchaseCheckout({ material, hasPreview = false,
     inFlight.current = true; setBusy(true); setMessage("");
     try {
       if (cancel) {
+        if (annualOrder) return;
         const r = await fetch("/api/payments/materials", { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ order }) });
         const next = await r.json();
         if (!r.ok) throw Error(next.error || "无法取消订单。");
-        setOrder(""); setQr("");
+        setOrder(""); setQr(""); setAnnualOrder(false); setAnnualResume(null);
         const check = await fetch(endpoint, { cache: "no-store" });
         if (check.ok) setAccess(await check.json());
-      } else if (access?.resume) {
-        await invokeWechat(access.resume);
+      } else {
+        const resume = annualOrder ? annualResume : access?.resume;
+        if (resume) await invokeWechat(resume);
       }
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "请稍后重试。");
@@ -267,7 +299,7 @@ export default function MaterialPurchaseCheckout({ material, hasPreview = false,
               ))}
             </ul>
           </div> : null}
-          {plan === "annual" ? <Link href="/membership/payment" className={button + " block text-center"}>开通年度会员</Link> : guest ? <Link href={login} className={button + " block text-center"}>登录并获取文档</Link> : <button type="button" className={button} disabled={busy} onClick={() => void purchase()}>{busy ? "正在发起支付…" : "获取文档"}</button>}
+          {guest ? <Link href={login} className={button + " block text-center"}>登录并获取文档</Link> : <button type="button" className={button} disabled={busy} onClick={() => void purchase()}>{busy ? "正在发起支付…" : (plan === "annual" ? "开通年度会员" : "获取文档")}</button>}
         </> : null}
         {!guest && access?.allowed ? <>
           {androidWechat ? (
@@ -298,8 +330,8 @@ export default function MaterialPurchaseCheckout({ material, hasPreview = false,
             <p className="text-sm text-neutral-600">请用微信扫码支付</p>
           </> : null}
           <button type="button" className="mt-2 min-h-11 px-3 text-sm underline" onClick={() => setPollNonce((n) => n + 1)}>查询付款结果</button>
-          {access?.resume ? <button type="button" disabled={busy} className="min-h-11 px-3 text-sm underline" onClick={() => void manageOrder(false)}>继续微信支付</button> : null}
-          <button type="button" disabled={busy} className="min-h-11 px-3 text-sm underline" onClick={() => void manageOrder(true)}>取消订单</button>
+          {(annualOrder ? annualResume : access?.resume) ? <button type="button" disabled={busy} className="min-h-11 px-3 text-sm underline" onClick={() => void manageOrder(false)}>继续微信支付</button> : null}
+          {!annualOrder ? <button type="button" disabled={busy} className="min-h-11 px-3 text-sm underline" onClick={() => void manageOrder(true)}>取消订单</button> : null}
         </div> : null}
         {!bundlePreview && !guest && !access && !message ? <p className="mt-4 text-sm text-neutral-600">正在核验下载权益…</p> : null}
         {message ? <p className="mt-3 text-sm text-neutral-700" role="status">{message}</p> : null}
