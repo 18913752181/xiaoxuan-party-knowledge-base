@@ -12,11 +12,13 @@ type Plan = "single" | "pair" | "annual";
 type BundlePreview = { name: string; price: string; count: number; live: boolean };
 const qrUrl = (codeUrl: string) => "/api/payments/wechat/qrcode?url=" + encodeURIComponent(codeUrl);
 
-async function invokeWechat(params: Record<string, string>) {
+async function invokeWechat(params: Record<string, string>): Promise<"ok" | "cancelled"> {
   const bridge = (window as Window & { WeixinJSBridge?: { invoke: (name: string, params: unknown, cb: (result: { err_msg?: string }) => void) => void } }).WeixinJSBridge;
   if (!bridge) throw Error("微信收银台暂不可用，请在微信内重新打开。");
   const result = await new Promise<{ err_msg?: string }>((resolve) => bridge.invoke("getBrandWCPayRequest", params, resolve));
-  if (result.err_msg !== "get_brand_wcpay_request:ok") throw Error("未完成支付，可继续支付或取消订单。");
+  if (result.err_msg === "get_brand_wcpay_request:ok") return "ok";
+  if ((result.err_msg || "").toLowerCase().includes("cancel")) return "cancelled";
+  throw Error("微信支付未完成，请重试。");
 }
 
 export default function MaterialPurchaseCheckout({ material, hasPreview = false, bundlePreview }: {
@@ -127,6 +129,28 @@ export default function MaterialPurchaseCheckout({ material, hasPreview = false,
     return () => { ctrl.abort(); clearTimeout(timer); };
   }, [order, annualOrder, endpoint, access?.allowed, pollNonce]);
 
+  async function cancelAfterWechat(outTradeNo: string, annual: boolean, resume: Record<string, string> | null) {
+    setOrder(""); setQr(""); setAnnualOrder(false); setAnnualResume(null); setMessage("");
+    let r: Response;
+    try {
+      r = await fetch(annual ? "/api/payments/orders/" + encodeURIComponent(outTradeNo) : "/api/payments/materials", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        ...(annual ? {} : { body: JSON.stringify({ order: outTradeNo }) })
+      });
+    } catch {
+      setAnnualOrder(annual); setAnnualResume(annual ? resume : null); setOrder(outTradeNo);
+      setMessage("网络异常，订单暂未取消，请查询付款结果。");
+      return;
+    }
+    if (r.ok) return;
+    const data: { error?: string } = await r.json().catch(() => ({}));
+    if (r.status === 401) { setGuest(true); return; }
+    setAnnualOrder(annual); setAnnualResume(annual ? resume : null); setOrder(outTradeNo);
+    setMessage(r.status === 409 ? "订单状态已变化，正在确认付款结果…" : (data.error || "订单暂未取消，请查询付款结果。"));
+    setPollNonce((n) => n + 1);
+  }
+
   async function purchase() {
     if (!access || order || inFlight.current) return;
     inFlight.current = true;
@@ -152,7 +176,8 @@ export default function MaterialPurchaseCheckout({ material, hasPreview = false,
       setAnnualResume(annual && data.payParams ? data.payParams : null);
       setOrder(data.outTradeNo);
       if (data.payParams) {
-        await invokeWechat(data.payParams);
+        const result = await invokeWechat(data.payParams);
+        if (result === "cancelled") await cancelAfterWechat(data.outTradeNo, annual, data.payParams);
       } else if (data.codeUrl) {
         setQr(qrUrl(data.codeUrl));
       }
@@ -175,7 +200,10 @@ export default function MaterialPurchaseCheckout({ material, hasPreview = false,
         if (check.ok) setAccess(await check.json());
       } else {
         const resume = annualOrder ? annualResume : access?.resume;
-        if (resume) await invokeWechat(resume);
+        if (resume) {
+          const result = await invokeWechat(resume);
+          if (result === "cancelled") await cancelAfterWechat(order, annualOrder, resume);
+        }
       }
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "请稍后重试。");
