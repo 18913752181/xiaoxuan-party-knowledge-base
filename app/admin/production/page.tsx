@@ -81,10 +81,8 @@ export default function ProductionPage() {
       </div>
       <h1 className="mt-4 text-3xl font-semibold">资料生产中心</h1>
 
-      <section aria-labelledby="production-entry-title" className="mt-6 rounded-2xl border border-[#d9e2db] bg-white p-5 shadow-sm sm:p-6">
-        <h2 id="production-entry-title" className="text-xl font-semibold">录入资料，生成待审件</h2>
-        <p className="mt-2 text-sm leading-6 text-[#6d746f]">全部内容在这一个框里完成：第一行作为资料标题，其余作为正文，专题自动匹配。生成后仍需核对，不会直接公开。</p>
-        <form className="mt-5" onSubmit={prepare}>
+      <section aria-label="资料录入" className="mt-6 rounded-2xl border border-[#d9e2db] bg-white p-5 shadow-sm sm:p-6">
+        <form onSubmit={prepare}>
           <label htmlFor="production-content" className="sr-only">资料完整内容</label>
           <textarea id="production-content" name="content" required maxLength={100000} rows={18} value={content} onChange={(event) => setContent(event.target.value)} className={field + " resize-y text-base leading-8"} placeholder={"在这里粘贴或填写完整资料……\n\n第一行：资料标题\n空一行\n从下一行开始：资料正文"} />
           <div className="mt-3 flex flex-wrap items-center justify-between gap-3">

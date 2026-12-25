@@ -197,7 +197,8 @@ async function testBrowser() {
   try {
     await waitForServer(server, logs);
     const initial = await (await fetch(URL)).text();
-    assert(initial.includes("录入资料，生成待审件"));
+    assert(!initial.includes("录入资料，生成待审件"));
+    assert(!initial.includes("全部内容在这一个框里完成"));
     assert(initial.includes("生成待审资料"));
     chrome = spawn(BROWSER, [
       "--headless=new", "--disable-gpu", "--no-first-run", `--remote-debugging-port=${DEBUG_PORT}`,
