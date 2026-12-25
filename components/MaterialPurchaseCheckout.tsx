@@ -8,7 +8,7 @@ import type { Material } from "@/lib/types";
 import MaterialPurchasePreview from "@/components/MaterialPurchasePreview";
 
 type Access = { allowed: boolean; remaining: number; status: string | null; jsapi: boolean; pendingOrder: string | null; codeUrl: string | null; resume: Record<string, string> | null };
-type Plan = "single" | "pair";
+type Plan = "single" | "pair" | "annual";
 type BundlePreview = { name: string; price: string; count: number; live: boolean };
 const qrUrl = (codeUrl: string) => "/api/payments/wechat/qrcode?url=" + encodeURIComponent(codeUrl);
 
@@ -245,20 +245,29 @@ export default function MaterialPurchaseCheckout({ material, hasPreview = false,
             <button type="button" className={button} onClick={() => setMessage("购买流程预览，暂未接入资料包支付。")}>获取资料包</button>
           )}
         </> : purchasing ? <>
-          <fieldset className="mt-7 grid gap-3">
+          <fieldset className="mt-7 grid min-w-0 gap-3">
             <legend className="mb-3 text-base font-semibold">选择获取方式</legend>
             {([
               ["single", "单份下载", "当前文件", "3.90"],
-              ["pair", "双份优惠", "当前文件＋购后任选一份", "4.90"]
+              ["pair", "双份优惠", "当前文件＋购后任选一份", "4.90"],
+              ["annual", "年度会员", "全年会员资料免费下载", "99／年"]
             ] as const).map(([key, title, detail, amount]) => (
-              <label key={key} className={"flex min-h-20 cursor-pointer items-center gap-3 rounded-xl border px-4 py-4 " + (plan === key ? "border-[#796031] bg-[#fffdf7]" : "border-brand-line")}>
+              <label key={key} className={"relative flex w-full min-w-0 cursor-pointer items-center gap-3 rounded-xl border px-4 py-4 min-h-20" + (plan === key ? "border-[#796031] bg-[#fffdf7]" : "border-brand-line")}>
+                {key === "annual" ? <span className="absolute -top-2.5 right-3 rounded-md border border-[#bfe7cc] bg-[#e8f7ec] px-2 py-0.5 whitespace-nowrap text-[11px] font-semibold leading-4 text-[#25834a]">立省 85%</span> : null}
                 <input type="radio" name="material-plan" className="h-4 w-4 shrink-0 accent-[#796031]" checked={plan === key} onChange={() => setPlan(key)} disabled={busy} />
                 <span className="min-w-0 flex-1"><strong className="block text-sm">{title}</strong><small className="text-neutral-600">{detail}</small></span>
                 <strong className="shrink-0">¥{amount}</strong>
               </label>
             ))}
           </fieldset>
-          {guest ? <Link href={login} className={button + " block text-center"}>登录并获取文档</Link> : <button type="button" className={button} disabled={busy} onClick={() => void purchase()}>{busy ? "正在发起支付…" : "获取文档"}</button>}
+          {plan === "annual" ? <div className="mt-4 border-l-2 border-[#b8dcc4] pl-4 text-xs leading-5 text-neutral-500">
+            <ul className="space-y-1.5">
+              {["会员范围内资料免费下载", "持续获取新增会员资料", "覆盖全年常见实务工作场景"].map((item) => (
+                <li key={item} className="flex items-center gap-2"><span aria-hidden="true">✓</span>{item}</li>
+              ))}
+            </ul>
+          </div> : null}
+          {plan === "annual" ? <Link href="/membership/payment" className={button + " block text-center"}>开通年度会员</Link> : guest ? <Link href={login} className={button + " block text-center"}>登录并获取文档</Link> : <button type="button" className={button} disabled={busy} onClick={() => void purchase()}>{busy ? "正在发起支付…" : "获取文档"}</button>}
         </> : null}
         {!guest && access?.allowed ? <>
           {androidWechat ? (
@@ -294,15 +303,7 @@ export default function MaterialPurchaseCheckout({ material, hasPreview = false,
         </div> : null}
         {!bundlePreview && !guest && !access && !message ? <p className="mt-4 text-sm text-neutral-600">正在核验下载权益…</p> : null}
         {message ? <p className="mt-3 text-sm text-neutral-700" role="status">{message}</p> : null}
-        <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-brand-line pt-5 text-sm">
-          <div>
-            <p className="font-semibold">年度会员 <span className="ml-2 whitespace-nowrap">¥99／年</span></p>
-            <p className="text-neutral-600">有效期内全站资料直接下载</p>
-          </div>
-          <Link href="/membership/payment" className="inline-flex min-h-11 shrink-0 items-center justify-center rounded-xl border border-brand-line bg-[#fffdf7] px-4 font-semibold text-brand-ink hover:bg-[#f7f0dc] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2">
-            全站资料获取
-          </Link>
-        </div>
+
         <dialog ref={dialog} className="m-auto w-[calc(100%-2rem)] max-w-sm rounded-xl p-5 backdrop:bg-black/50" aria-labelledby="material-redeem-title">
           <h2 id="material-redeem-title" className="font-semibold">
             {access && access.remaining > 1
