@@ -1,0 +1,255 @@
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const { spawn, spawnSync } = require("node:child_process");
+const ts = require("typescript");
+const JSZip = require("jszip");
+
+const ROOT = path.resolve(__dirname, "..");
+const TEST_PARENT = path.join(ROOT, "tmp");
+const BROWSER = "C:/Program Files/Google/Chrome/Application/chrome.exe";
+const PORT = 7110;
+const DEBUG_PORT = 9333;
+const URL = `http://127.0.0.1:${PORT}/admin/production`;
+
+function load(file, mocks = {}) {
+  const module = { exports: {} };
+  const source = ts.transpileModule(fs.readFileSync(path.join(ROOT, file), "utf8"), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, esModuleInterop: true }
+  }).outputText;
+  new Function("require", "module", "exports", source)((id) => mocks[id] || require(id), module, module.exports);
+  return module.exports;
+}
+
+async function testDocumentAndService() {
+  const types = load("lib/production/types.ts");
+  const extract = load("lib/production/extract.ts", { "./types": types });
+  const document = load("lib/production/document.ts");
+  const calls = [];
+  const db = {
+    insert: async (table, body, ignore) => {
+      calls.push({ table, body, ignore });
+      if (table === "production_sources") return [];
+      if (table === "production_events") return [body];
+      return [{ ...body, id: "12345678-1234-1234-1234-123456789012", status: "pending", revision: 1 }];
+    },
+    rows: async (table) => {
+      assert.equal(table, "production_settings");
+      return [{ weights: { authority: 30, practicality: 35, recency: 20, completeness: 15 } }];
+    }
+  };
+  const temporary = fs.mkdtempSync(path.join(TEST_PARENT, "production-service-test-"));
+  const previous = process.cwd();
+  try {
+    process.chdir(temporary);
+    const service = load("lib/production/service.ts", {
+      "../content-units": {}, "../topics": { listTopics: async () => ["支部建设", "换届选举"] },
+      "./db": {}, "./types": types, "./extract": extract, "./document": document
+    });
+    const item = await service.prepareMaterial(db, {
+      title: "换届选举<测试>&流程", topic: "换届选举", content: "第一段：会前准备。\n\n第二段：核对 <人选> & 选票。"
+    }, "12345678-0000-0000-0000-000000000001");
+    assert.equal(item.status, "pending");
+    assert.equal(item.line, "material");
+    assert.equal(item.rights, "original");
+    assert.equal(item.topic, "换届选举");
+    assert.equal(item.staged_file.name.endsWith(".docx"), true);
+    const source = calls.find((call) => call.table === "production_sources");
+    assert.equal(source.body.id, "xiaoxuan-manual-files");
+    assert.equal(source.ignore, true);
+    assert(calls.some((call) => call.table === "production_events" && call.body.action === "manual_material_prepared"));
+    const file = path.join(temporary, "data", "production-staging", item.staged_file.path);
+    const zip = await JSZip.loadAsync(fs.readFileSync(file));
+    const xml = await zip.file("word/document.xml").async("string");
+    assert(xml.includes("换届选举&lt;测试&gt;&amp;流程"));
+    assert(xml.includes("第二段：核对 &lt;人选&gt; &amp; 选票。"));
+    assert(!xml.includes("换届选举<测试>"));
+    await assert.rejects(service.prepareMaterial(db, { title: "有效标题", topic: "支部建设", content: "" }, "actor"), /请填写资料正文/);
+    await assert.rejects(service.prepareMaterial(db, { title: "有效标题", topic: "不存在的专题", content: "正文" }, "actor"), /专题/);
+    console.log("通过：正文生成有效 DOCX，保存为原创私有待审件，输入校验与 XML 转义正常。");
+  } finally {
+    process.chdir(previous);
+    fs.rmSync(temporary, { recursive: true, force: true });
+  }
+}
+
+function write(root, relative, content) {
+  const target = path.join(root, relative);
+  fs.mkdirSync(path.dirname(target), { recursive: true });
+  fs.writeFileSync(target, content, "utf8");
+}
+
+function prepareBrowserApp(root) {
+  write(root, "package.json", JSON.stringify({ private: true }, null, 2));
+  write(root, "next.config.mjs", "export default {};\n");
+  write(root, "postcss.config.mjs", fs.readFileSync(path.join(ROOT, "postcss.config.mjs"), "utf8"));
+  write(root, "tailwind.config.ts", `import type { Config } from "tailwindcss";\nexport default { content: ["./app/**/*.{js,ts,jsx,tsx}"], theme: { extend: {} }, plugins: [] } satisfies Config;\n`);
+  write(root, "tsconfig.json", JSON.stringify({ compilerOptions: { baseUrl: ".", paths: { "@/*": ["./*"] }, jsx: "preserve" }, include: ["**/*.ts", "**/*.tsx"] }, null, 2));
+  write(root, "app/layout.tsx", `import "./globals.css";\nexport default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) { return <html lang="zh-CN"><body>{children}</body></html>; }\n`);
+  write(root, "app/page.tsx", "export default function Home() { return null; }\n");
+  write(root, "app/globals.css", fs.readFileSync(path.join(ROOT, "app", "globals.css"), "utf8"));
+  write(root, "app/admin/production/page.tsx", fs.readFileSync(path.join(ROOT, "app", "admin", "production", "page.tsx"), "utf8"));
+  write(root, "app/api/admin/production/route.ts", `import { NextResponse } from "next/server";
+import { writeFile } from "node:fs/promises";
+import path from "node:path";
+export const dynamic = "force-dynamic";
+export async function GET() { return NextResponse.json({ error: "模拟列表数据库故障" }, { status: 503 }); }
+export async function POST(request: Request) {
+  const body = await request.json();
+  await writeFile(path.join(process.cwd(), "last-request.json"), JSON.stringify(body, null, 2));
+  if (body.title.includes("失败")) return NextResponse.json({ error: "模拟生成失败，正文应保留" }, { status: 500 });
+  return NextResponse.json({ item: { id: "12345678-1234-1234-1234-123456789012", title: body.title, topic: body.topic, status: "pending", fileName: body.title + ".docx" } });
+}
+`);
+}
+
+function stop(child) {
+  if (!child || child.exitCode !== null) return;
+  if (process.platform === "win32") spawnSync("taskkill", ["/pid", String(child.pid), "/t", "/f"], { stdio: "ignore" });
+  else child.kill("SIGTERM");
+}
+
+async function waitForServer(child, logs) {
+  const deadline = Date.now() + 60000;
+  while (Date.now() < deadline) {
+    if (child.exitCode !== null) throw Error(`测试服务器提前退出：${logs.join("")}`);
+    try { await fetch(URL); return; } catch {}
+    await new Promise((resolve) => setTimeout(resolve, 300));
+  }
+  throw Error(`测试服务器等待超时：${logs.join("")}`);
+}
+
+async function waitForDebug(child) {
+  const deadline = Date.now() + 30000;
+  while (Date.now() < deadline) {
+    if (child.exitCode !== null) throw Error("Chrome 提前退出");
+    try {
+      const pages = await (await fetch(`http://127.0.0.1:${DEBUG_PORT}/json/list`)).json();
+      const page = pages.find((item) => item.type === "page" && item.url.includes("/admin/production"));
+      if (page) return page.webSocketDebuggerUrl;
+    } catch {}
+    await new Promise((resolve) => setTimeout(resolve, 200));
+  }
+  throw Error("Chrome 调试连接超时");
+}
+
+async function connectCdp(url) {
+  const socket = new WebSocket(url);
+  await new Promise((resolve, reject) => { socket.onopen = resolve; socket.onerror = reject; });
+  let sequence = 0;
+  const pending = new Map();
+  socket.onmessage = (event) => {
+    const message = JSON.parse(String(event.data));
+    if (!message.id || !pending.has(message.id)) return;
+    const { resolve, reject } = pending.get(message.id);
+    pending.delete(message.id);
+    if (message.error) reject(Error(message.error.message)); else resolve(message.result);
+  };
+  return {
+    send(method, params = {}) {
+      return new Promise((resolve, reject) => {
+        const id = ++sequence;
+        pending.set(id, { resolve, reject });
+        socket.send(JSON.stringify({ id, method, params }));
+      });
+    },
+    close() { socket.close(); }
+  };
+}
+
+async function evaluate(cdp, expression) {
+  const result = await cdp.send("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true });
+  if (result.exceptionDetails) throw Error(result.exceptionDetails.exception?.description || result.exceptionDetails.text);
+  return result.result.value;
+}
+
+async function waitFor(cdp, expression, description) {
+  const deadline = Date.now() + 15000;
+  while (Date.now() < deadline) {
+    if (await evaluate(cdp, expression)) return;
+    await new Promise((resolve) => setTimeout(resolve, 150));
+  }
+  throw Error(`浏览器验证超时：${description}`);
+}
+
+async function fill(cdp, id, value, textarea = false) {
+  await evaluate(cdp, `(() => {
+    const element = document.getElementById(${JSON.stringify(id)});
+    const setter = Object.getOwnPropertyDescriptor(${textarea ? "HTMLTextAreaElement" : "HTMLInputElement"}.prototype, "value").set;
+    setter.call(element, ${JSON.stringify(value)});
+    element.dispatchEvent(new Event("input", { bubbles: true }));
+    return true;
+  })()`);
+}
+
+async function testBrowser() {
+  const root = fs.mkdtempSync(path.join(TEST_PARENT, "production-browser-test-"));
+  prepareBrowserApp(root);
+  const logs = [];
+  const nextBin = path.resolve(ROOT, "..", "..", "node_modules", "next", "dist", "bin", "next");
+  const server = spawn(process.execPath, [nextBin, "dev", "--hostname", "127.0.0.1", "--port", String(PORT)], {
+    cwd: root, env: { ...process.env, NEXT_TELEMETRY_DISABLED: "1" }, stdio: ["ignore", "pipe", "pipe"], windowsHide: true
+  });
+  server.stdout.on("data", (chunk) => logs.push(chunk.toString()));
+  server.stderr.on("data", (chunk) => logs.push(chunk.toString()));
+  let chrome, cdp;
+  try {
+    await waitForServer(server, logs);
+    const initial = await (await fetch(URL)).text();
+    assert(initial.includes("录入资料，生成待审件"));
+    assert(initial.includes("生成待审资料"));
+    chrome = spawn(BROWSER, [
+      "--headless=new", "--disable-gpu", "--no-first-run", `--remote-debugging-port=${DEBUG_PORT}`,
+      "--remote-allow-origins=*", `--user-data-dir=${path.join(root, "chrome-profile")}`,
+      "--window-size=1280,1100", URL
+    ], { stdio: "ignore", windowsHide: true });
+    cdp = await connectCdp(await waitForDebug(chrome));
+    await cdp.send("Runtime.enable");
+    await cdp.send("Page.enable");
+    await waitFor(cdp, `document.readyState === "complete" && !!document.getElementById("production-content")`, "录入框显示");
+    await waitFor(cdp, `document.body.innerText.includes("模拟列表数据库故障")`, "列表故障反馈");
+    assert.equal(await evaluate(cdp, `document.getElementById("production-content").getBoundingClientRect().height > 200`), true);
+    console.log("通过：待上传列表返回 503 时，标题、专题、正文录入框和提交按钮仍完整可见。");
+
+    const title = "党支部换届选举工作流程（浏览器回归）";
+    const content = "一、会前准备\n核对委员职数和候选人名单。\n\n二、会议流程\n严格按照现行制度执行。";
+    await fill(cdp, "production-title", title);
+    await fill(cdp, "production-topic", "换届选举");
+    await fill(cdp, "production-content", content, true);
+    await waitFor(cdp, `!document.querySelector('button[type="submit"]').disabled`, "提交按钮启用");
+    await evaluate(cdp, `document.querySelector('button[type="submit"]').click()`);
+    await waitFor(cdp, `document.body.innerText.includes("已生成 Word 待审件")`, "生成成功反馈");
+    const payload = JSON.parse(fs.readFileSync(path.join(root, "last-request.json"), "utf8"));
+    assert.deepEqual(payload, { action: "prepare", title, topic: "换届选举", content });
+    assert.equal(await evaluate(cdp, `document.getElementById("production-content").value`), "");
+    assert.equal(await evaluate(cdp, `document.body.innerText.includes(${JSON.stringify(title)})`), true);
+    const screenshot = await cdp.send("Page.captureScreenshot", { format: "png", captureBeyondViewport: true });
+    const shot = path.join(ROOT, "preview-checks", "production-entry-restored.png");
+    fs.mkdirSync(path.dirname(shot), { recursive: true });
+    fs.writeFileSync(shot, Buffer.from(screenshot.data, "base64"));
+    console.log("通过：真实 Chrome 填写并提交，payload 正确，待审记录及核对入口显示，已保存截图。");
+
+    await fill(cdp, "production-title", "生成失败回归测试");
+    await fill(cdp, "production-content", "这段正文在接口失败后必须保留。", true);
+    await evaluate(cdp, `document.querySelector('button[type="submit"]').click()`);
+    await waitFor(cdp, `document.body.innerText.includes("模拟生成失败，正文应保留")`, "生成失败反馈");
+    assert.equal(await evaluate(cdp, `document.getElementById("production-content").value`), "这段正文在接口失败后必须保留。");
+    await cdp.send("Page.reload", { ignoreCache: true });
+    await waitFor(cdp, `document.readyState === "complete" && document.getElementById("production-content").value === "这段正文在接口失败后必须保留。"`, "刷新后恢复浏览器草稿");
+    console.log("通过：生成失败保留正文，刷新页面后录入草稿恢复，列表故障不隐藏录入区。");
+  } finally {
+    if (cdp) cdp.close();
+    stop(chrome);
+    stop(server);
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+}
+
+async function main() {
+  fs.mkdirSync(TEST_PARENT, { recursive: true });
+  await testDocumentAndService();
+  await testBrowser();
+  console.log("全部资料生产录入回归检查通过，测试服务与 Chrome 已停止。");
+}
+
+main().catch((error) => { console.error(error); process.exitCode = 1; });

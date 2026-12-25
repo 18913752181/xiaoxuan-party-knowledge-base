@@ -31,7 +31,7 @@ export class ProductionDb {
     return row;
   }
   insert<T>(table: string, body: unknown, ignoreDuplicates = false) {
-    const conflict = table === "production_candidates" ? "url" : table === "production_tasks" ? "dedupe_key" : "";
+    const conflict = table === "production_candidates" ? "url" : table === "production_tasks" ? "dedupe_key" : table === "production_sources" ? "id" : "";
     const resource = ignoreDuplicates && conflict ? table + "?on_conflict=" + conflict : table;
     return this.request<T[]>(resource, "POST", body, ignoreDuplicates ? "resolution=ignore-duplicates,return=representation" : "return=representation");
   }

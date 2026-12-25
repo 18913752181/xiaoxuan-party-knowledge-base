@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
 import { requireAdmin, withAuthCookies } from "@/lib/admin-auth";
 import { listTopics } from "@/lib/topics";
-import { candidate, editCandidate, importResource, productionDb, productionError, publishCandidate, withdrawCandidate } from "@/lib/production/service";
+import { candidate, editCandidate, importResource, prepareMaterial, productionDb, productionError, publishCandidate, withdrawCandidate } from "@/lib/production/service";
 import { categories, canonicalUrl, sourceHosts, type Candidate, type Settings, type Source } from "@/lib/production/types";
 
 export const runtime = "nodejs";
@@ -67,6 +67,9 @@ export async function POST(request: Request) {
   if (!body || typeof body.action !== "string") return NextResponse.json({ error: "请求格式无效" }, { status: 400 });
   const db = productionDb(), actor = check.session.user.id;
   try {
+    if (body.action === "prepare") {
+      return withAuthCookies(check.session, NextResponse.json({ item: await prepareMaterial(db, body, actor) }));
+    }
     if (body.action === "import") {
       return withAuthCookies(check.session, NextResponse.json({ item: await importResource(db, body, actor) }));
     }

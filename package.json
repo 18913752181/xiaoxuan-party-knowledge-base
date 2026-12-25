@@ -11,7 +11,8 @@
     "seed:education-bases": "node scripts/seed-education-bases.mjs",
     "test:work-cat": "node scripts/test-work-cat-webhook.mjs",
     "test:gzh": "node scripts/test-gzh-formatter.mjs",
-    "test:admin-home": "node scripts/test-admin-pending-badge.cjs"
+    "test:admin-home": "node scripts/test-admin-pending-badge.cjs",
+    "test:production-input": "node scripts/test-production-input.cjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.108.2",

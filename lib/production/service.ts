@@ -1,11 +1,12 @@
 import { createHash, randomUUID } from "node:crypto";
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rename, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { createContentUnit, getContentUnitBySlug, updateContentUnitMeta, fileTypeFromName } from "../content-units";
 import { listTopics } from "../topics";
 import { ProductionDb } from "./db";
 import { canonicalUrl, categories, resourceLine, type Candidate, type Settings, type Source } from "./types";
 import { ruleAnalysis } from "./extract";
+import { createProductionDocument } from "./document";
 
 const privateRoot = path.join(process.cwd(), "data", "production-staging");
 export function productionError(error: unknown) {
@@ -49,6 +50,48 @@ export async function importResource(db: ProductionDb, body: Record<string, unkn
   if (rows.length) await db.insert("production_events", { candidate_id: item.id, actor_id: actor, action: "manual_import", detail: { url, title, summary } });
   await db.insert("production_tasks", { dedupe_key: "analyze:" + item.id + ":" + item.revision, kind: "analyze", payload: { candidate_id: item.id } }, true);
   return item;
+}
+export async function prepareMaterial(db: ProductionDb, body: Record<string, unknown>, actor: string) {
+  const title = String(body.title || "").trim();
+  const topic = String(body.topic || "").trim();
+  const content = String(body.content || "").replace(/\r\n?/g, "\n").trim();
+  if (title.length < 2 || title.length > 180) throw new Error("标题须填写 2 到 180 个字");
+  if (!content || content.length > 100_000) throw new Error("请填写资料正文，正文不能超过 10 万字");
+  if (!(await listTopics()).includes(topic)) throw new Error("请填写专题管理中已有的专题名称");
+
+  const buffer = await createProductionDocument(title, content);
+  const stored = randomUUID() + ".docx";
+  const filePath = path.join(privateRoot, stored);
+  await mkdir(privateRoot, { recursive: true });
+  await writeFile(filePath, buffer, { flag: "wx" });
+  let saved = false;
+  try {
+    // This built-in source is also ensured at runtime for databases migrated before direct entry existed.
+    await db.insert("production_sources", {
+      id: "xiaoxuan-manual-files", name: "宣知原创录入", hosts: [], seeds: [], mode: "manual", enabled: false,
+      access_evidence: "管理员直接录入原创资料，不访问外部网站", access_checked_at: null
+    }, true);
+    const settings = (await db.rows<Settings>("production_settings"))[0];
+    const summary = content.replace(/\s+/g, " ").slice(0, 500);
+    const analysis = ruleAnalysis(title, summary, false, settings.weights);
+    const rows = await db.insert<Candidate>("production_candidates", {
+      source_id: "xiaoxuan-manual-files", url: "manual:" + randomUUID(), title, summary,
+      line: "material", rights: "original", rights_evidence: "管理员在资料生产中心直接录入原创正文并生成 Word 待审件。",
+      ...analysis, topic, content_hash: createHash("sha256").update(buffer).digest("hex"),
+      staged_file: { name: title.slice(0, 170) + ".docx", path: stored, sha256: createHash("sha256").update(buffer).digest("hex") }
+    });
+    const item = rows[0];
+    if (!item) throw new Error("待审资料保存失败");
+    saved = true;
+    await db.insert("production_events", {
+      candidate_id: item.id, actor_id: actor, action: "manual_material_prepared",
+      detail: { title, topic, fileName: item.staged_file?.name, revision: item.revision }
+    });
+    return item;
+  } catch (error) {
+    if (!saved) await unlink(filePath).catch(() => {});
+    throw error;
+  }
 }
 export async function editCandidate(db: ProductionDb, item: Candidate, changes: Record<string, unknown>, actor: string) {
   const allowed = ["title", "summary", "publisher", "published_date", "category", "topic", "line", "rights", "rights_evidence", "policy_status", "policy_basis"];
