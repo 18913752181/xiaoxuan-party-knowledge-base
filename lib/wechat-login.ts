@@ -145,16 +145,17 @@ export async function loginWithWechatOpenid(
   if (binding && !binding.isPseudoAccount) {
     let boundTokens = await boundAccountSignIn(binding.email);
     if (boundTokens?.user?.id) {
+      const boundUserId = boundTokens.user.id;
       // 用户本次明确点击“允许”时，同步微信昵称和头像到绑定的邮箱账号
       if (loadRegistrationProfile) {
         const profile = await loadRegistrationProfile();
         try {
           const admin = getSupabaseAdmin();
           if (profile.nickname) {
-            await admin.from("profiles").update({ nickname: profile.nickname }).eq("id", boundTokens.user.id);
+            await admin.from("profiles").update({ nickname: profile.nickname }).eq("id", boundUserId);
           }
           if (profile.avatarUrl) {
-            await admin.auth.admin.updateUserById(boundTokens.user.id, {
+            await admin.auth.admin.updateUserById(boundUserId, {
               app_metadata: { wechat_avatar_url: profile.avatarUrl }
             });
             // 头像保存在访问令牌的 app_metadata 中，重新签发令牌让新头像立即生效
@@ -165,7 +166,7 @@ export async function loginWithWechatOpenid(
         }
       }
       try {
-        await recordLoginEvent(boundTokens.access_token, boundTokens.user.id);
+        await recordLoginEvent(boundTokens.access_token, boundUserId);
       } catch {
         // 统计失败不影响登录
       }
