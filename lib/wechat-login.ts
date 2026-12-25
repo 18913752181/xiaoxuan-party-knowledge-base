@@ -143,8 +143,27 @@ export async function loginWithWechatOpenid(
   // 该微信已绑定邮箱账号：直接登录邮箱账号，会员/收藏等全部沿用
   const binding = await findWechatBinding(openid);
   if (binding && !binding.isPseudoAccount) {
-    const boundTokens = await boundAccountSignIn(binding.email);
+    let boundTokens = await boundAccountSignIn(binding.email);
     if (boundTokens?.user?.id) {
+      // 用户本次明确点击“允许”时，同步微信昵称和头像到绑定的邮箱账号
+      if (loadRegistrationProfile) {
+        const profile = await loadRegistrationProfile();
+        try {
+          const admin = getSupabaseAdmin();
+          if (profile.nickname) {
+            await admin.from("profiles").update({ nickname: profile.nickname }).eq("id", boundTokens.user.id);
+          }
+          if (profile.avatarUrl) {
+            await admin.auth.admin.updateUserById(boundTokens.user.id, {
+              app_metadata: { wechat_avatar_url: profile.avatarUrl }
+            });
+            // 头像保存在访问令牌的 app_metadata 中，重新签发令牌让新头像立即生效
+            boundTokens = (await boundAccountSignIn(binding.email)) || boundTokens;
+          }
+        } catch {
+          // 资料同步失败不影响登录
+        }
+      }
       try {
         await recordLoginEvent(boundTokens.access_token, boundTokens.user.id);
       } catch {

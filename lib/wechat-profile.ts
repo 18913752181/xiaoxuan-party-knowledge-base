@@ -22,5 +22,5 @@ export function wechatNickname(value: unknown): string | null {
 }
 
 export function wechatLoginReturn(value?: string | null): string {
-  return value && /^\/(?!\/)[a-z0-9/_\-?=&%.]*$/i.test(value) ? value : "/user";
+  return value && /^\/(?!\/)[a-z0-9/_\-?=&%.]*$/i.test(value) ? value : "/library";
 }
