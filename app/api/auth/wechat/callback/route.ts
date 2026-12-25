@@ -47,12 +47,14 @@ export async function GET(request: Request) {
 
   let tokens;
   try {
+    // 诊断日志：只记录布尔值，用于确认客户端是否带上资料授权、微信是否返回昵称头像。
+    console.log(`[wxlogin] callback choices=${choices} desktop=${desktop} userInfoGranted=${identity.userInfoGranted}`);
     const loadProfile = useName || useAvatar ? async () => {
       const profile = await fetchWechatOauthProfile(identity).catch(() => null);
-      return {
-        nickname: useName ? wechatNickname(profile?.nickname) : null,
-        avatarUrl: useAvatar ? wechatAvatarUrl(profile?.avatarUrl) : null
-      };
+      const nickname = useName ? wechatNickname(profile?.nickname) : null;
+      const avatarUrl = useAvatar ? wechatAvatarUrl(profile?.avatarUrl) : null;
+      console.log(`[wxlogin] profile fetched nickname=${Boolean(nickname)} avatar=${Boolean(avatarUrl)}`);
+      return { nickname, avatarUrl };
     } : undefined;
     tokens = await loginWithWechatOpenid(identity.openid, loadProfile);
   } catch (error) {

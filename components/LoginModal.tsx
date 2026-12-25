@@ -63,8 +63,12 @@ export default function LoginModal() {
   if (!open || standalone) return null;
 
   const currentPage = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+  // 在个人页（我的/个人中心）登录成功后统一去资料页，其余页面登录后留在当前页继续操作。
+  const onPersonalPage = /^\/(user|me)(\/|$)/.test(window.location.pathname);
+  const returnAfterLogin = onPersonalPage ? "/library" : currentPage;
   const complete = () => {
     setOpen(false);
+    if (onPersonalPage) router.push("/library");
     router.refresh();
   };
 
@@ -83,7 +87,7 @@ export default function LoginModal() {
           ×
         </button>
         <Suspense fallback={<div className="rounded-2xl bg-white px-6 py-24 text-center text-sm text-neutral-500 shadow-2xl">正在准备登录…</div>}>
-          <LoginForm key={instance} modal redirectTo={currentPage} onSuccess={complete} />
+          <LoginForm key={instance} modal redirectTo={returnAfterLogin} onSuccess={complete} />
         </Suspense>
       </div>
     </div>
