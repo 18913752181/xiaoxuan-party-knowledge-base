@@ -25,6 +25,7 @@ async function testDocumentAndService() {
   const types = load("lib/production/types.ts");
   const extract = load("lib/production/extract.ts", { "./types": types });
   const document = load("lib/production/document.ts");
+  const deepseek = load("lib/production/deepseek.ts");
   const calls = [];
   let item;
   const db = {
@@ -39,6 +40,11 @@ async function testDocumentAndService() {
       assert.equal(table, "production_candidates");
       return [item];
     },
+    rpc: async (name, body) => {
+      calls.push({ table: name, body });
+      assert.equal(name, "production_reserve");
+      return true;
+    },
     rpcOne: async (name, body) => {
       calls.push({ table: name, body });
       assert.equal(name, "production_review");
@@ -51,15 +57,52 @@ async function testDocumentAndService() {
     process.chdir(temporary);
     const service = load("lib/production/service.ts", {
       "../content-units": {}, "../topics": { listTopics: async () => ["支部建设", "换届选举"] },
-      "./db": {}, "./types": types, "./extract": extract, "./document": document
+      "./db": {}, "./types": types, "./extract": extract, "./document": document, "./deepseek": deepseek
     });
-    item = await service.prepareMaterial(db, {
-      content: "换届选举<测试>&流程\n\n一、会前准备\n\n第一段：会前准备。\n\n（一）收入情况。  全年收入合计。\n\n　　第二段：核对 <人选> & 选票。  下一句前不留空格。"
-    }, "12345678-0000-0000-0000-000000000001");
+    const previousAiKey = process.env.DEEPSEEK_API_KEY;
+    const previousAiBase = process.env.DEEPSEEK_BASE_URL;
+    const previousAiModel = process.env.DEEPSEEK_MODEL;
+    const previousFetch = global.fetch;
+    let aiRequest;
+    process.env.DEEPSEEK_API_KEY = "test-deepseek-key";
+    process.env.DEEPSEEK_BASE_URL = "https://deepseek.test/v1";
+    process.env.DEEPSEEK_MODEL = "deepseek-chat";
+    global.fetch = async (url, init) => {
+      assert.equal(url, "https://deepseek.test/v1/chat/completions");
+      aiRequest = JSON.parse(init.body);
+      return new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify({
+        review: "正文格式已检查，占位符需替换。", topic: "换届选举", summary: "DeepSeek 生成的资料简介",
+        tags: ["换届", "选举"], stage: "会前准备", scenarios: "适用于党支部换届资料核对。",
+        policyBasis: "《不得虚构的制度》", notices: "替换占位符后使用。", faq: "", note: "人工核对后再上传。",
+        previous: "", next: "", organizationLevels: "党支部", workSections: "组织工作", workItems: "换届选举"
+      }) } }] }), { status: 200, headers: { "Content-Type": "application/json" } });
+    };
+    try {
+      item = await service.prepareMaterial(db, {
+        content: "换届选举<测试>&流程\n\n一、会前准备\n\n第一段：会前准备。\n\n（一）收入情况。  全年收入合计 XX 元，公示 7 个工作日。\n\n　　第二段：核对 <人选> & 选票。  下一句前不留空格。"
+      }, "12345678-0000-0000-0000-000000000001");
+    } finally {
+      global.fetch = previousFetch;
+      if (previousAiKey === undefined) delete process.env.DEEPSEEK_API_KEY; else process.env.DEEPSEEK_API_KEY = previousAiKey;
+      if (previousAiBase === undefined) delete process.env.DEEPSEEK_BASE_URL; else process.env.DEEPSEEK_BASE_URL = previousAiBase;
+      if (previousAiModel === undefined) delete process.env.DEEPSEEK_MODEL; else process.env.DEEPSEEK_MODEL = previousAiModel;
+    }
     assert.equal(item.status, "pending");
     assert.equal(item.line, "material");
     assert.equal(item.rights, "original");
     assert.equal(item.topic, "换届选举");
+    assert.equal(item.summary, "DeepSeek 生成的资料简介");
+    assert.equal(item.analysis_method, "deepseek");
+    assert(item.analysis.includes("占位符需替换"));
+    assert.deepEqual(item.tags, ["换届", "选举"]);
+    assert.equal(item.staged_file.form.scenarios, "适用于党支部换届资料核对。");
+    assert.equal(item.staged_file.form.notices, "替换占位符后使用。");
+    assert.equal(item.staged_file.form.workItems, "换届选举");
+    assert.equal(item.staged_file.form.policyBasis, "", "不得写入原文没有的制度依据");
+    assert.equal(aiRequest.model, "deepseek-chat");
+    const aiInput = JSON.parse(aiRequest.messages[1].content);
+    assert(aiInput.content.includes("全年收入合计XX元，公示7个工作日。"));
+    assert(!/[\t \u3000]/.test(aiInput.content), "DeepSeek 必须收到清理空格后的正文");
     assert.equal(item.staged_file.name.endsWith(".docx"), true);
     assert.equal(item.staged_file.name.startsWith("【小宣资料库】"), true);
     const source = calls.find((call) => call.table === "production_sources");
@@ -70,8 +113,10 @@ async function testDocumentAndService() {
     const zip = await JSZip.loadAsync(fs.readFileSync(file));
     const xml = await zip.file("word/document.xml").async("string");
     assert(xml.includes("换届选举&lt;测试&gt;&amp;流程"));
-    assert(xml.includes("（一）收入情况。全年收入合计。"));
-    assert(xml.includes("第二段：核对 &lt;人选&gt; &amp; 选票。下一句前不留空格。"));
+    assert(xml.includes("（一）收入情况。全年收入合计XX元，公示7个工作日。"));
+    assert(xml.includes("第二段：核对&lt;人选&gt;&amp;选票。下一句前不留空格。"));
+    const visibleText = Array.from(xml.matchAll(/<w:t(?: [^>]*)?>([\s\S]*?)<\/w:t>/g), (match) => match[1]).join("\n");
+    assert(!/[\t \u3000]/.test(visibleText), "Word 正文不得保留水平空格");
     assert(!xml.includes("换届选举<测试>"));
     assert(xml.includes('w:eastAsia="方正小标宋"'));
     assert(xml.includes('w:eastAsia="仿宋_GB2312"'));
@@ -119,12 +164,35 @@ function prepareBrowserApp(root) {
   write(root, "app/page.tsx", "export default function Home() { return null; }\n");
   write(root, "app/globals.css", fs.readFileSync(path.join(ROOT, "app", "globals.css"), "utf8"));
   write(root, "app/admin/production/page.tsx", fs.readFileSync(path.join(ROOT, "app", "admin", "production", "page.tsx"), "utf8"));
+  write(root, "app/admin/new/page.tsx", fs.readFileSync(path.join(ROOT, "app", "admin", "new", "page.tsx"), "utf8"));
   write(root, "components/admin/ConfirmDialog.tsx", fs.readFileSync(path.join(ROOT, "components", "admin", "ConfirmDialog.tsx"), "utf8"));
+  write(root, "components/admin/MaterialEditSection.tsx", fs.readFileSync(path.join(ROOT, "components", "admin", "MaterialEditSection.tsx"), "utf8"));
+  write(root, "components/WorkClassificationFields.tsx", fs.readFileSync(path.join(ROOT, "components", "WorkClassificationFields.tsx"), "utf8"));
+  write(root, "lib/work-panorama.ts", fs.readFileSync(path.join(ROOT, "lib", "work-panorama.ts"), "utf8"));
+  write(root, "app/api/admin/topics/route.ts", `import { NextResponse } from "next/server";
+export async function GET() { return NextResponse.json({ topics: ["支部建设", "换届选举"] }); }
+`);
+  write(root, "app/api/admin/materials/route.ts", `import { NextResponse } from "next/server";
+export async function GET() { return NextResponse.json({ materials: [] }); }
+`);
   write(root, "app/api/admin/production/route.ts", `import { NextResponse } from "next/server";
 import { writeFile } from "node:fs/promises";
 import path from "node:path";
 export const dynamic = "force-dynamic";
-export async function GET() { return NextResponse.json({ error: "模拟列表数据库故障" }, { status: 503 }); }
+export async function GET(request: Request) {
+  const id = new URL(request.url).searchParams.get("id");
+  if (!id) return NextResponse.json({ error: "模拟列表数据库故障" }, { status: 503 });
+  return NextResponse.json({ item: {
+    id, source_id: "xiaoxuan-manual-files", title: "党支部换届选举工作流程", topic: "换届选举",
+    summary: "DeepSeek 生成的资料简介", tags: ["换届", "选举"], status: "pending", revision: 1,
+    analysis_method: "deepseek", analysis: "DeepSeek 已完成辅助检查并生成待审详情。正文格式已检查，占位符需替换。", policy_basis: "",
+    staged_file: { name: "【小宣资料库】党支部换届选举工作流程.docx", path: id + ".docx", sha256: "test", form: {
+      topic: "换届选举", summary: "DeepSeek 生成的资料简介", tags: "换届、选举", stage: "会前准备",
+      scenarios: "适用于党支部换届资料核对。", policyBasis: "", notices: "替换占位符后使用。", faq: "", note: "人工核对后再上传。",
+      previous: "", next: "", organizationLevels: "党支部工作", workSections: "支部建设", workItems: "支部换届"
+    } }
+  } });
+}
 export async function POST(request: Request) {
   const body = await request.json();
   await writeFile(path.join(process.cwd(), "last-request.json"), JSON.stringify(body, null, 2));
@@ -282,6 +350,17 @@ async function testBrowser() {
     await cdp.send("Page.reload", { ignoreCache: true });
     await waitFor(cdp, `document.readyState === "complete" && document.getElementById("production-content").value === ${JSON.stringify(failureContent)}`, "刷新后恢复浏览器草稿");
     console.log("通过：生成失败保留正文，刷新页面后录入草稿恢复，列表故障不隐藏录入区。");
+
+    const detailUrl = `http://127.0.0.1:${PORT}/admin/new?draft=12345678-1234-1234-1234-123456789012`;
+    await cdp.send("Page.navigate", { url: detailUrl });
+    await waitFor(cdp, `document.readyState === "complete" && document.body.innerText.includes("DeepSeek 已检查并生成待审资料详情")`, "DeepSeek 待审详情显示");
+    assert.equal(await evaluate(cdp, `document.querySelector("h1").textContent`), "待审资料详情");
+    assert.equal(await evaluate(cdp, `Array.from(document.querySelectorAll("label")).find((label) => label.textContent.includes("一句话简介")).querySelector("input").value`), "DeepSeek 生成的资料简介");
+    assert.equal(await evaluate(cdp, `Array.from(document.querySelectorAll("label")).find((label) => label.textContent.includes("适用场景")).querySelector("textarea").value`), "适用于党支部换届资料核对。");
+    assert.equal(await evaluate(cdp, `Array.from(document.querySelectorAll("label")).find((label) => label.textContent.includes("填写说明与注意事项")).querySelector("textarea").value`), "替换占位符后使用。");
+    const detailScreenshot = await cdp.send("Page.captureScreenshot", { format: "png", captureBeyondViewport: true });
+    fs.writeFileSync(path.join(ROOT, "preview-checks", "deepseek-detail.png"), Buffer.from(detailScreenshot.data, "base64"));
+    console.log("通过：原核对资料详情页展示 DeepSeek 检查结果，并载入简介、适用场景和填写说明。");
   } finally {
     if (cdp) cdp.close();
     stop(chrome);

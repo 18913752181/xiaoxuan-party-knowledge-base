@@ -358,9 +358,13 @@ function NewMaterialForm({ draftId }: { draftId: string }) {
             <Link href="/admin/materials" className="text-sm text-[#6f8f7e]">资料列表</Link>
           </div>
         </div>
-        <h1 className="mt-4 text-3xl font-semibold">{draftId ? "新增资料" : "资料管理中心"}</h1>
+        <h1 className="mt-4 text-3xl font-semibold">{draftId ? "待审资料详情" : "资料管理中心"}</h1>
         <p className="mt-3 text-sm leading-7 text-[#6d746f]">{draftId ? "核对附件和资料信息，确认后上传到资料库。" : "上传资料文件，补充知识说明，形成可下载、可检索、可关联的资料节点。"}</p>
 
+        {draft ? <section aria-label="DeepSeek 检查结果" className="mt-5 rounded-2xl border border-[#dce7df] bg-[#f4f8f5] p-4 text-sm leading-6 text-[#465c50]">
+          <h2 className="font-semibold">{draft.analysis_method === "deepseek" ? "DeepSeek 已检查并生成待审资料详情" : "DeepSeek 未完成检查，请人工核对"}</h2>
+          <p className="mt-2 whitespace-pre-wrap">{draft.analysis}</p>
+        </section> : null}
         {uploadSuccess ? <p role="status" className="mt-4 text-sm font-medium text-[#486455]">{uploadSuccess}</p> : null}
         {draftId && !draft ? <p role="status" className="mt-5 text-sm">{status}</p> : <>
         <Section title="一、上传资料文件">

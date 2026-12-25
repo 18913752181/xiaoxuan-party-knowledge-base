@@ -6,7 +6,8 @@ import { listTopics } from "../topics";
 import { ProductionDb } from "./db";
 import { canonicalUrl, categories, resourceLine, type Candidate, type Settings, type Source } from "./types";
 import { ruleAnalysis } from "./extract";
-import { createProductionDocument } from "./document";
+import { cleanMaterialText, createProductionDocument } from "./document";
+import { reviewPreparedMaterialWithDeepSeek } from "./deepseek";
 
 const privateRoot = path.join(process.cwd(), "data", "production-staging");
 export function productionError(error: unknown) {
@@ -56,16 +57,27 @@ export async function prepareMaterial(db: ProductionDb, body: Record<string, unk
   if (source.length > 100_000) throw new Error("资料内容不能超过 10 万字");
   const lines = source.split("\n");
   const firstLine = lines.findIndex((line) => line.trim());
-  const title = (firstLine >= 0 ? lines[firstLine] : "").trim().replace(/^(?:资料)?标题\s*[：:]\s*/, "");
-  const content = firstLine >= 0 ? lines.slice(firstLine + 1).join("\n").trim() : "";
+  const title = cleanMaterialText(firstLine >= 0 ? lines[firstLine] : "").replace(/^(?:资料)?标题[：:]/, "");
+  const content = firstLine >= 0 ? cleanMaterialText(lines.slice(firstLine + 1).join("\n")) : "";
   if (title.length < 2 || title.length > 180) throw new Error("第一行须填写 2 到 180 个字的资料标题");
   if (!content) throw new Error("请从标题下一行开始填写资料正文");
-  const summary = content.replace(/\s+/g, " ").slice(0, 500);
+  const baseSummary = content.replace(/\n+/g, " ").slice(0, 500);
   const settings = (await db.rows<Settings>("production_settings"))[0];
-  const analysis = ruleAnalysis(title + " " + summary, summary, false, settings.weights);
+  const analysis = ruleAnalysis(title + " " + baseSummary, baseSummary, false, settings.weights);
   const topics = await listTopics();
-  const topic = topics.includes(analysis.topic) ? analysis.topic : topics.includes("支部建设") ? "支部建设" : "";
-  if (!topic) throw new Error("专题配置不可用，请先在专题管理中配置");
+  const baseTopic = topics.includes(analysis.topic) ? analysis.topic : topics.includes("支部建设") ? "支部建设" : "";
+  if (!baseTopic) throw new Error("专题配置不可用，请先在专题管理中配置");
+  const review = await reviewPreparedMaterialWithDeepSeek(db, {
+    title, content, topics,
+    fallbackForm: {
+      topic: baseTopic, summary: baseSummary, tags: analysis.tags.join("、"), stage: "", scenarios: "",
+      policyBasis: "", notices: "", faq: "", note: "", previous: "", next: "",
+      organizationLevels: "", workSections: "", workItems: ""
+    }
+  });
+  const topic = topics.includes(review.form.topic) ? review.form.topic : baseTopic;
+  const summary = review.form.summary || baseSummary;
+  const tags = review.form.tags.split(/[,，、\n]/).map((tag) => tag.trim()).filter(Boolean).slice(0, 8);
 
   const fileTitle = title.startsWith("【小宣资料库】") ? title : "【小宣资料库】" + title;
   const buffer = await createProductionDocument(title, content);
@@ -81,10 +93,14 @@ export async function prepareMaterial(db: ProductionDb, body: Record<string, unk
       access_evidence: "管理员直接录入原创资料，不访问外部网站", access_checked_at: null
     }, true);
     const rows = await db.insert<Candidate>("production_candidates", {
-      source_id: "xiaoxuan-manual-files", url: "manual:" + randomUUID(), title, summary,
+      source_id: "xiaoxuan-manual-files", url: "manual:" + randomUUID(), title,
       line: "material", rights: "original", rights_evidence: "管理员在资料生产中心直接录入原创正文并生成 Word 待审件。",
-      ...analysis, topic, content_hash: createHash("sha256").update(buffer).digest("hex"),
-      staged_file: { name: fileTitle.slice(0, 170) + ".docx", path: stored, sha256: createHash("sha256").update(buffer).digest("hex") }
+      ...analysis, topic, tags, summary, analysis: review.analysis, analysis_method: review.analysis_method,
+      content_hash: createHash("sha256").update(buffer).digest("hex"),
+      staged_file: {
+        name: fileTitle.slice(0, 170) + ".docx", path: stored, sha256: createHash("sha256").update(buffer).digest("hex"),
+        form: review.form
+      }
     });
     const item = rows[0];
     if (!item) throw new Error("待审资料保存失败");
