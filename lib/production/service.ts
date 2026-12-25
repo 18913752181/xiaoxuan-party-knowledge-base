@@ -67,6 +67,7 @@ export async function prepareMaterial(db: ProductionDb, body: Record<string, unk
   const topic = topics.includes(analysis.topic) ? analysis.topic : topics.includes("支部建设") ? "支部建设" : "";
   if (!topic) throw new Error("专题配置不可用，请先在专题管理中配置");
 
+  const fileTitle = title.startsWith("【小宣资料库】") ? title : "【小宣资料库】" + title;
   const buffer = await createProductionDocument(title, content);
   const stored = randomUUID() + ".docx";
   const filePath = path.join(privateRoot, stored);
@@ -83,7 +84,7 @@ export async function prepareMaterial(db: ProductionDb, body: Record<string, unk
       source_id: "xiaoxuan-manual-files", url: "manual:" + randomUUID(), title, summary,
       line: "material", rights: "original", rights_evidence: "管理员在资料生产中心直接录入原创正文并生成 Word 待审件。",
       ...analysis, topic, content_hash: createHash("sha256").update(buffer).digest("hex"),
-      staged_file: { name: title.slice(0, 170) + ".docx", path: stored, sha256: createHash("sha256").update(buffer).digest("hex") }
+      staged_file: { name: fileTitle.slice(0, 170) + ".docx", path: stored, sha256: createHash("sha256").update(buffer).digest("hex") }
     });
     const item = rows[0];
     if (!item) throw new Error("待审资料保存失败");
