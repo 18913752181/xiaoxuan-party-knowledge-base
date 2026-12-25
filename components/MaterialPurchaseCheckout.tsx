@@ -27,7 +27,7 @@ export default function MaterialPurchaseCheckout({ material, hasPreview = false,
   const slug = material.slug || material.id;
   const page = "/membership/materials?slug=" + encodeURIComponent(slug);
   const endpoint = "/api/payments/materials?slug=" + encodeURIComponent(slug);
-  const [plan, setPlan] = useState<Plan>("pair");
+  const [plan, setPlan] = useState<Plan>("annual");
   const bundleLive = bundlePreview?.live === true;
   const login = "/login?redirect=" + encodeURIComponent(page + "&plan=" + plan);
   const [access, setAccess] = useState<Access | null>(null);
