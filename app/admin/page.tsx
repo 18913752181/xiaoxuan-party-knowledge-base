@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState, type PointerEvent } from "react";
+import PendingQuestionBadge from "@/components/admin/PendingQuestionBadge";
 
 type BusinessMetrics = { loggedIn: number | null; buyers: number | null; revenueCents: number | null };
 
@@ -128,32 +129,7 @@ export default function AdminPage() {
   const [savingOrder, setSavingOrder] = useState(false);
   const [orderError, setOrderError] = useState("");
   const [target, setTarget] = useState("");
-  const [pendingCount, setPendingCount] = useState(0);
   const drag = useRef<{ source: string; pointer: number; x: number; y: number; frame: number } | null>(null);
-
-  useEffect(() => {
-    let controller: AbortController | undefined;
-    async function readPendingCount() {
-      controller?.abort();
-      const request = new AbortController();
-      controller = request;
-      try {
-        const response = await fetch("/api/admin/questions", { cache: "no-store", signal: request.signal });
-        if (!response.ok) return;
-        const rows: unknown = await response.json();
-        if (request.signal.aborted) return;
-        setPendingCount(Array.isArray(rows)
-          ? rows.filter((item) => item && typeof item === "object" && "status" in item && item.status !== "processed").length
-          : 0);
-      } catch {}
-    }
-    void readPendingCount();
-    window.addEventListener("focus", readPendingCount);
-    return () => {
-      controller?.abort();
-      window.removeEventListener("focus", readPendingCount);
-    };
-  }, []);
 
   useEffect(() => {
     if (sorting) return;
@@ -289,15 +265,7 @@ export default function AdminPage() {
             </div>
           ) : (
             <Link key={item.href} href={item.href} className="relative rounded-2xl border border-[#e4ded2] bg-white p-6 shadow-sm transition hover:-translate-y-0.5 hover:border-[#90a99a]">
-              {item.href === "/admin/questions" && pendingCount > 0 ? (
-                <span
-                  aria-label={`${pendingCount} 个未处理问题`}
-                  title={`${pendingCount} 个未处理问题`}
-                  className="absolute right-4 top-4 flex h-7 min-w-7 items-center justify-center rounded-full bg-[#b85c4b] px-2 text-xs font-semibold leading-none text-white"
-                >
-                  {pendingCount}
-                </span>
-              ) : null}
+              {item.href === "/admin/questions" ? <PendingQuestionBadge /> : null}
               <h2 className="text-xl font-semibold">{item.title}</h2>
               <p className="mt-3 text-sm leading-7 text-[#717b75]">{item.description}</p>
             </Link>
