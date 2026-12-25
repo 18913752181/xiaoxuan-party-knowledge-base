@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
 import { requireAdmin, withAuthCookies } from "@/lib/admin-auth";
 import { listTopics } from "@/lib/topics";
-import { candidate, editCandidate, importResource, prepareMaterial, productionDb, productionError, publishCandidate, withdrawCandidate } from "@/lib/production/service";
+import { candidate, deletePreparedMaterial, editCandidate, importResource, prepareMaterial, productionDb, productionError, publishCandidate, withdrawCandidate } from "@/lib/production/service";
 import { categories, canonicalUrl, sourceHosts, type Candidate, type Settings, type Source } from "@/lib/production/types";
 
 export const runtime = "nodejs";
@@ -17,10 +17,10 @@ export async function GET(request: Request) {
     if (params.get("view") === "uploads") {
       const items = await db.rows<Candidate>("production_candidates", {
         source_id: "eq.xiaoxuan-manual-files", staged_file: "not.is.null", status: "in.(pending,publishing)",
-        select: "id,title,topic,status,staged_file", order: "discovered_at.desc,id.asc"
+        select: "id,title,topic,status,revision,staged_file", order: "discovered_at.desc,id.asc"
       });
-      return withAuthCookies(check.session, NextResponse.json({ items: items.map(({ id, title, topic, status, staged_file }) => ({
-        id, title, topic, status, fileName: staged_file?.name
+      return withAuthCookies(check.session, NextResponse.json({ items: items.map(({ id, title, topic, status, revision, staged_file }) => ({
+        id, title, topic, status, revision, fileName: staged_file?.name
       })) }, { headers: { "Cache-Control": "private, no-store" } }));
     }
     const id = params.get("id");
@@ -69,6 +69,9 @@ export async function POST(request: Request) {
   try {
     if (body.action === "prepare") {
       return withAuthCookies(check.session, NextResponse.json({ item: await prepareMaterial(db, body, actor) }));
+    }
+    if (body.action === "delete_prepared") {
+      return withAuthCookies(check.session, NextResponse.json({ item: await deletePreparedMaterial(db, String(body.id || ""), Number(body.revision), actor) }));
     }
     if (body.action === "import") {
       return withAuthCookies(check.session, NextResponse.json({ item: await importResource(db, body, actor) }));

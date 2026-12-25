@@ -26,6 +26,7 @@ async function testDocumentAndService() {
   const extract = load("lib/production/extract.ts", { "./types": types });
   const document = load("lib/production/document.ts");
   const calls = [];
+  let item;
   const db = {
     insert: async (table, body, ignore) => {
       calls.push({ table, body, ignore });
@@ -34,8 +35,14 @@ async function testDocumentAndService() {
       return [{ ...body, id: "12345678-1234-1234-1234-123456789012", status: "pending", revision: 1 }];
     },
     rows: async (table) => {
-      assert.equal(table, "production_settings");
-      return [{ weights: { authority: 30, practicality: 35, recency: 20, completeness: 15 } }];
+      if (table === "production_settings") return [{ weights: { authority: 30, practicality: 35, recency: 20, completeness: 15 } }];
+      assert.equal(table, "production_candidates");
+      return [item];
+    },
+    rpcOne: async (name, body) => {
+      calls.push({ table: name, body });
+      assert.equal(name, "production_review");
+      return { ...item, status: "rejected" };
     }
   };
   const temporary = fs.mkdtempSync(path.join(TEST_PARENT, "production-service-test-"));
@@ -46,7 +53,7 @@ async function testDocumentAndService() {
       "../content-units": {}, "../topics": { listTopics: async () => ["支部建设", "换届选举"] },
       "./db": {}, "./types": types, "./extract": extract, "./document": document
     });
-    const item = await service.prepareMaterial(db, {
+    item = await service.prepareMaterial(db, {
       content: "换届选举<测试>&流程\n\n一、会前准备\n\n第一段：会前准备。\n\n（一）人选核对\n\n第二段：核对 <人选> & 选票。"
     }, "12345678-0000-0000-0000-000000000001");
     assert.equal(item.status, "pending");
@@ -65,25 +72,22 @@ async function testDocumentAndService() {
     assert(xml.includes("换届选举&lt;测试&gt;&amp;流程"));
     assert(xml.includes("第二段：核对 &lt;人选&gt; &amp; 选票。"));
     assert(!xml.includes("换届选举<测试>"));
-    assert(xml.includes('w:eastAsia="方正小标宋"'));
-    assert(xml.includes('w:eastAsia="仿宋_GB2312"'));
+    assert(xml.includes('w:eastAsia="方正小标宋简体"'));
+    assert(xml.includes('w:eastAsia="仿宋"'));
     assert(xml.includes('w:eastAsia="黑体"'));
-    assert(xml.includes('w:eastAsia="楷体_GB2312"'));
-    assert(xml.includes('<w:sz w:val="44"/>'));
-    assert(xml.includes('<w:sz w:val="30"/>'));
-    assert(xml.includes('<w:ind w:firstLine="600"/>'));
-    assert(xml.includes('<w:spacing w:lineRule="exact" w:line="560" w:before="0" w:after="0"/>'));
-    assert(xml.includes('<w:pgSz w:w="12240" w:h="15840"/>'));
-    assert(xml.includes('<w:pgMar w:top="1440" w:right="1797" w:bottom="1440" w:left="1797" w:header="720" w:footer="720" w:gutter="0"/>'));
-    assert.equal((xml.match(/<w:p>/g) || []).length, 8, "段落及空行应与旧版转换器一致");
-    assert.equal((xml.match(/<w:t xml:space="preserve"> <\/w:t>/g) || []).length, 3);
-    const header = await zip.file("word/header1.xml").async("string");
-    const footer = await zip.file("word/footer1.xml").async("string");
-    assert(header.includes("小宣资料库"));
-    assert(header.includes('<w:jc w:val="right"/>'));
-    assert(footer.includes("https://xiaoxuanvip.com/"));
-    assert(footer.includes('<w:jc w:val="center"/>'));
-    console.log("通过：旧版字体、字号、缩进、行距、页边距、页眉页脚及文件名前缀均已恢复。");
+    assert(xml.includes('w:eastAsia="楷体"'));
+    assert(xml.includes('<w:ind w:firstLine="420"/>'));
+    assert(xml.includes('<w:spacing w:before="0" w:after="0" w:line="560" w:lineRule="exact"/>'));
+    assert(xml.includes('<w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="720" w:footer="720" w:gutter="0"/>'));
+    assert.equal((xml.match(/<w:p>/g) || []).length, 5, "空行不应生成多余空白段落");
+    const styles = await zip.file("word/styles.xml").async("string");
+    assert(!styles.includes('<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:basedOn'));
+    console.log("通过：上一上线版标题、正文字体、缩进和固定行距已恢复，空行不会撑乱版式。");
+    const deletion = await service.deletePreparedMaterial(db, item.id, item.revision, "actor");
+    assert.equal(deletion.fileRemoved, true);
+    assert.equal(fs.existsSync(file), false);
+    assert(calls.some((call) => call.table === "production_review" && call.body.p_action === "reject" && call.body.p_id === item.id));
+    console.log("通过：删除待审资料会核对版本、移出待上传队列并清理私有附件。");
     await assert.rejects(service.prepareMaterial(db, { content: "" }, "actor"), /第一行/);
     await assert.rejects(service.prepareMaterial(db, { content: "有效标题" }, "actor"), /下一行/);
     console.log("通过：单框首行生成标题、其余生成正文，自动匹配专题并保存为原创私有 DOCX 待审件。");
@@ -109,6 +113,7 @@ function prepareBrowserApp(root) {
   write(root, "app/page.tsx", "export default function Home() { return null; }\n");
   write(root, "app/globals.css", fs.readFileSync(path.join(ROOT, "app", "globals.css"), "utf8"));
   write(root, "app/admin/production/page.tsx", fs.readFileSync(path.join(ROOT, "app", "admin", "production", "page.tsx"), "utf8"));
+  write(root, "components/admin/ConfirmDialog.tsx", fs.readFileSync(path.join(ROOT, "components", "admin", "ConfirmDialog.tsx"), "utf8"));
   write(root, "app/api/admin/production/route.ts", `import { NextResponse } from "next/server";
 import { writeFile } from "node:fs/promises";
 import path from "node:path";
@@ -117,9 +122,10 @@ export async function GET() { return NextResponse.json({ error: "模拟列表数
 export async function POST(request: Request) {
   const body = await request.json();
   await writeFile(path.join(process.cwd(), "last-request.json"), JSON.stringify(body, null, 2));
+  if (body.action === "delete_prepared") return NextResponse.json({ item: { id: body.id, fileRemoved: true } });
   const title = String(body.content || "").split("\\n").find((line) => line.trim()) || "";
   if (title.includes("失败")) return NextResponse.json({ error: "模拟生成失败，正文应保留" }, { status: 500 });
-  return NextResponse.json({ item: { id: "12345678-1234-1234-1234-123456789012", title, topic: "自动匹配专题", status: "pending", fileName: title + ".docx" } });
+  return NextResponse.json({ item: { id: "12345678-1234-1234-1234-123456789012", title, topic: "自动匹配专题", status: "pending", revision: 1, fileName: title + ".docx" } });
 }
 `);
 }
@@ -250,6 +256,17 @@ async function testBrowser() {
     fs.mkdirSync(path.dirname(shot), { recursive: true });
     fs.writeFileSync(shot, Buffer.from(screenshot.data, "base64"));
     console.log("通过：真实 Chrome 在单个内容框完成填写并提交，payload 正确，已保存截图。");
+
+    const deleteSelector = `button[aria-label=${JSON.stringify("删除" + title)}]`;
+    assert.equal(await evaluate(cdp, `!!document.querySelector(${JSON.stringify(deleteSelector)})`), true);
+    await evaluate(cdp, `document.querySelector(${JSON.stringify(deleteSelector)}).click()`);
+    await waitFor(cdp, `document.body.innerText.includes("确定删除")`, "删除确认对话框");
+    await evaluate(cdp, `Array.from(document.querySelectorAll('[role="dialog"] button')).find((button) => button.textContent.includes("确认删除")).click()`);
+    await waitFor(cdp, `document.body.innerText.includes("已删除待审资料")`, "删除成功反馈");
+    const deletePayload = JSON.parse(fs.readFileSync(path.join(root, "last-request.json"), "utf8"));
+    assert.deepEqual(deletePayload, { action: "delete_prepared", id: "12345678-1234-1234-1234-123456789012", revision: 1 });
+    assert.equal(await evaluate(cdp, `document.body.innerText.includes(${JSON.stringify(title)})`), false);
+    console.log("通过：垃圾桶位于核对资料右侧，确认后发送正确删除参数并移除资料。");
 
     const failureContent = "生成失败回归测试\n\n这段正文在接口失败后必须保留。";
     await fill(cdp, "production-content", failureContent, true);

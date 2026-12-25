@@ -99,6 +99,23 @@ export async function prepareMaterial(db: ProductionDb, body: Record<string, unk
     throw error;
   }
 }
+export async function deletePreparedMaterial(db: ProductionDb, id: string, revision: number, actor: string) {
+  if (!/^[0-9a-f-]{36}$/i.test(id) || !Number.isInteger(revision)) throw new Error("待审资料编号或版本无效");
+  const item = await candidate(db, id);
+  if (item.revision !== revision) throw new Error("revision_conflict");
+  if (item.source_id !== "xiaoxuan-manual-files" || item.line !== "material" || item.status !== "pending" || !item.staged_file) {
+    throw new Error("仅可删除尚未上传的待审资料");
+  }
+  if (!/^[0-9a-f-]{36}\.(docx?|xlsx?|pdf|pptx?)$/i.test(item.staged_file.path)) throw new Error("待审附件路径无效");
+  await db.rpcOne("production_review", {
+    p_id: item.id, p_revision: item.revision, p_actor: actor, p_action: "reject",
+    p_confirm: { reason: "delete_prepared" }, p_changes: {}
+  });
+  let fileRemoved = true;
+  try { await unlink(path.join(privateRoot, item.staged_file.path)); }
+  catch (error) { fileRemoved = (error as NodeJS.ErrnoException).code === "ENOENT"; }
+  return { id, fileRemoved };
+}
 export async function editCandidate(db: ProductionDb, item: Candidate, changes: Record<string, unknown>, actor: string) {
   const allowed = ["title", "summary", "publisher", "published_date", "category", "topic", "line", "rights", "rights_evidence", "policy_status", "policy_basis"];
   const clean: Record<string, string> = {};
