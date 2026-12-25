@@ -160,24 +160,38 @@ export async function loginWithWechatOpenid(
 
   let tokens = await passwordSignIn(email, password);
   let newUserId: string | undefined;
-  let registrationProfile: RegistrationProfile = { nickname: null, avatarUrl: null };
+  // 只有用户本次点击“允许”才会拉取微信资料；纯微信账号再次允许时同步最新昵称和头像。
+  const registrationProfile: RegistrationProfile = loadRegistrationProfile
+    ? await loadRegistrationProfile()
+    : { nickname: null, avatarUrl: null };
   if (!tokens) {
-    if (!binding && loadRegistrationProfile) registrationProfile = await loadRegistrationProfile();
     newUserId = await createWechatUser(email, password, openid, registrationProfile);
     tokens = await passwordSignIn(email, password);
+  } else if (tokens.user?.id && registrationProfile.avatarUrl) {
+    try {
+      await getSupabaseAdmin().auth.admin.updateUserById(tokens.user.id, {
+        app_metadata: { wechat_avatar_url: registrationProfile.avatarUrl }
+      });
+      // 头像保存在访问令牌的 app_metadata 中，重新登录一次让新头像立即生效。
+      tokens = (await passwordSignIn(email, password)) || tokens;
+    } catch {
+      // 头像同步失败不影响登录
+    }
   }
   if (!tokens || !tokens.user?.id) {
     throw new Error("微信登录失败，请稍后重试。");
   }
 
-  // 只在首次创建时应用资料选择，重新登录不覆盖已有昵称和头像。
+  // 首次注册写入默认/授权昵称；老账号仅在本次明确允许且拿到昵称时更新，避免被失败请求清空。
   try {
     const admin = getSupabaseAdmin();
     await admin
       .from("profiles")
       .upsert({
         id: tokens.user.id, email, wechat_openid: openid,
-        ...(newUserId === tokens.user.id ? { nickname: registrationProfile.nickname || "微信用户" } : {})
+        ...(newUserId === tokens.user.id
+          ? { nickname: registrationProfile.nickname || "微信用户" }
+          : registrationProfile.nickname ? { nickname: registrationProfile.nickname } : {})
       }, { onConflict: "id" });
   } catch {
     // 资料记录失败不影响登录

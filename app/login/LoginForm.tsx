@@ -401,7 +401,7 @@ export default function LoginForm({ modal = false, redirectTo = "", onSuccess }:
                 <p className="mt-0.5 text-xs leading-5 text-neutral-500">允许后使用你的微信昵称、头像</p>
               </div>
             </div>
-            <p className="mt-3 text-xs leading-5 text-neutral-500">仅首次注册时应用，已有账号资料不会被覆盖。拒绝将使用默认昵称、头像登录。</p>
+            <p className="mt-3 text-xs leading-5 text-neutral-500">允许后使用你的微信昵称、头像；已绑定邮箱的账号资料不会被覆盖。拒绝将使用默认昵称、头像登录。</p>
             <div className="mt-6 grid grid-cols-2 gap-3">
               <button type="button" onClick={() => startWechatLogin(true)} className="h-11 cursor-pointer rounded-xl bg-[#07c160] px-4 text-sm font-medium text-white transition hover:bg-[#06ad56]">允许</button>
               <button type="button" onClick={() => startWechatLogin(false)} className="h-11 cursor-pointer rounded-xl bg-brand-gray px-4 text-sm font-medium text-neutral-600 transition hover:bg-neutral-100">拒绝</button>

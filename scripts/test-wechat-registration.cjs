@@ -29,7 +29,7 @@ async function main() {
     ["&avatar=1", "snsapi_userinfo", "01"],
     ["&name=1&avatar=1", "snsapi_userinfo", "11"]
   ]) {
-    const res = await start(new Request("https://xiaoxuanvip.com/api/auth/wechat?return=%2Flibrary" + query, {
+    const res = await start(new Request("https://xiaoxuanvip.com/api/auth/wechat?return=%2Flibrary&agreement=1" + query, {
       headers: { cookie: "wx_openid=unverified" }
     }));
     assert.equal(new URL(res.headers.get("location")).searchParams.get("scope"), scope);
@@ -54,10 +54,13 @@ async function main() {
     "server-only": {},
     "@/lib/server-auth": auth,
     "@/lib/supabase/admin": { getSupabaseAdmin: () => ({
-      auth: { admin: { createUser: async (payload) => {
-        saved = payload;
-        return { data: { user: tokens.user }, error: null };
-      } } },
+      auth: { admin: {
+        createUser: async (payload) => {
+          saved = payload;
+          return { data: { user: tokens.user }, error: null };
+        },
+        updateUserById: async () => ({ data: { user: tokens.user }, error: null })
+      } },
       from: () => ({
         select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: null }) }) }),
         upsert: async (payload) => { upsert = payload; }
@@ -96,8 +99,13 @@ async function main() {
   isNew = false;
   await complete();
   assert.equal(saved, undefined, "Returning users are never created again");
-  assert.equal(upsert.nickname, undefined, "Returning users' names are not overwritten");
-  assert.equal(fetches, 3, "Returning users' WeChat profiles are not fetched again");
+  assert.equal(upsert.nickname, "测试用户", "Opt-in returning users sync their WeChat nickname");
+  assert.equal(fetches, 4, "Opt-in returning users fetch the latest WeChat profile");
+  upsert = undefined;
+  currentChoice = "00";
+  await complete();
+  assert.equal(upsert.nickname, undefined, "Returning users without opt-in keep their names");
+  assert.equal(fetches, 4, "No profile fetch without an opt-in");
   const before = loginCalls;
   await complete("incorrect");
   assert.equal(loginCalls, before, "An invalid OAuth state cannot log in");
