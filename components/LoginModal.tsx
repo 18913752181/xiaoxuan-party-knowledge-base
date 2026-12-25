@@ -63,12 +63,12 @@ export default function LoginModal() {
   if (!open || standalone) return null;
 
   const currentPage = `${window.location.pathname}${window.location.search}${window.location.hash}`;
-  // 在个人页（我的/个人中心）登录成功后统一去资料页，其余页面登录后留在当前页继续操作。
+  // 在个人页（我的/账号设置）登录成功后统一去“我的”页，其余页面登录后留在当前页继续操作。
   const onPersonalPage = /^\/(user|me)(\/|$)/.test(window.location.pathname);
-  const returnAfterLogin = onPersonalPage ? "/library" : currentPage;
+  const returnAfterLogin = onPersonalPage ? "/me" : currentPage;
   const complete = () => {
     setOpen(false);
-    if (onPersonalPage) router.push("/library");
+    if (onPersonalPage) router.push("/me");
     router.refresh();
   };
 

@@ -104,8 +104,8 @@ export default function UserPage() {
     setUserId("");
     setFavorites([]);
     setState("guest");
-    // 退出登录后回资料页，不停留在个人页
-    router.push("/library");
+    // 退出登录后回“我的”页，不停留在账号设置页
+    router.push("/me");
     router.refresh();
   }
 

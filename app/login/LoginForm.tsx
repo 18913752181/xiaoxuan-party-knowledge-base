@@ -254,7 +254,7 @@ export default function LoginForm({ modal = false, redirectTo = "", onSuccess }:
     if (onSuccess) {
       onSuccess();
     } else {
-      router.push(safeRedirectPath(searchParams.get("redirect")) || "/library");
+      router.push(safeRedirectPath(searchParams.get("redirect")) || "/me");
     }
     router.refresh();
   }
@@ -271,6 +271,9 @@ export default function LoginForm({ modal = false, redirectTo = "", onSuccess }:
     }
     setCurrentUser("");
     setMessage("已退出登录。");
+    // 退出登录后回“我的”页
+    router.push("/me");
+    router.refresh();
   }
 
   function startWechatLogin(useWechatProfile: boolean) {
@@ -279,7 +282,7 @@ export default function LoginForm({ modal = false, redirectTo = "", onSuccess }:
       setShowWechatOptions(false);
       return;
     }
-    const target = safeRedirectPath(redirectTo || searchParams.get("redirect")) || "/library";
+    const target = safeRedirectPath(redirectTo || searchParams.get("redirect")) || "/me";
     const params = new URLSearchParams({ return: target, agreement: "1" });
     if (!inWechat) params.set("desktop", "1");
     if (useWechatProfile) {
@@ -293,7 +296,7 @@ export default function LoginForm({ modal = false, redirectTo = "", onSuccess }:
     }, 150);
   }
 
-  const returnTo = safeRedirectPath(redirectTo || searchParams.get("redirect")) || "/library";
+  const returnTo = safeRedirectPath(redirectTo || searchParams.get("redirect")) || "/me";
 
   return (
     <section className={modal ? "mx-auto w-full max-w-[430px] px-0 py-0" : "mx-auto w-full max-w-[430px] px-5 py-10 sm:py-14"}>
