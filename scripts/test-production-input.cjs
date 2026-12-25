@@ -47,7 +47,7 @@ async function testDocumentAndService() {
       "./db": {}, "./types": types, "./extract": extract, "./document": document
     });
     const item = await service.prepareMaterial(db, {
-      content: "换届选举<测试>&流程\n\n第一段：会前准备。\n\n第二段：核对 <人选> & 选票。"
+      content: "换届选举<测试>&流程\n\n一、会前准备\n\n第一段：会前准备。\n\n（一）人选核对\n\n第二段：核对 <人选> & 选票。"
     }, "12345678-0000-0000-0000-000000000001");
     assert.equal(item.status, "pending");
     assert.equal(item.line, "material");
@@ -64,6 +64,16 @@ async function testDocumentAndService() {
     assert(xml.includes("换届选举&lt;测试&gt;&amp;流程"));
     assert(xml.includes("第二段：核对 &lt;人选&gt; &amp; 选票。"));
     assert(!xml.includes("换届选举<测试>"));
+    assert(xml.includes('w:eastAsia="方正小标宋简体"'));
+    assert(xml.includes('w:eastAsia="仿宋"'));
+    assert(xml.includes('w:eastAsia="黑体"'));
+    assert(xml.includes('w:eastAsia="楷体"'));
+    assert(xml.includes('<w:ind w:firstLine="420"/>'));
+    assert(xml.includes('<w:spacing w:before="0" w:after="0" w:line="560" w:lineRule="exact"/>'));
+    assert.equal((xml.match(/<w:p>/g) || []).length, 5, "空行不应生成多余空白段落");
+    const styles = await zip.file("word/styles.xml").async("string");
+    assert(!styles.includes('<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:basedOn'));
+    console.log("通过：标题、正文及两级标题使用公文字体，正文缩进和固定行距正确，空行不会撑乱版式。");
     await assert.rejects(service.prepareMaterial(db, { content: "" }, "actor"), /第一行/);
     await assert.rejects(service.prepareMaterial(db, { content: "有效标题" }, "actor"), /下一行/);
     console.log("通过：单框首行生成标题、其余生成正文，自动匹配专题并保存为原创私有 DOCX 待审件。");
