@@ -54,7 +54,7 @@ async function testDocumentAndService() {
       "./db": {}, "./types": types, "./extract": extract, "./document": document
     });
     item = await service.prepareMaterial(db, {
-      content: "换届选举<测试>&流程\n\n一、会前准备\n\n第一段：会前准备。\n\n（一）人选核对\n\n第二段：核对 <人选> & 选票。"
+      content: "换届选举<测试>&流程\n\n一、会前准备\n\n第一段：会前准备。\n\n（一）收入情况。  全年收入合计。\n\n　　第二段：核对 <人选> & 选票。  下一句前不留空格。"
     }, "12345678-0000-0000-0000-000000000001");
     assert.equal(item.status, "pending");
     assert.equal(item.line, "material");
@@ -70,19 +70,25 @@ async function testDocumentAndService() {
     const zip = await JSZip.loadAsync(fs.readFileSync(file));
     const xml = await zip.file("word/document.xml").async("string");
     assert(xml.includes("换届选举&lt;测试&gt;&amp;流程"));
-    assert(xml.includes("第二段：核对 &lt;人选&gt; &amp; 选票。"));
+    assert(xml.includes("（一）收入情况。全年收入合计。"));
+    assert(xml.includes("第二段：核对 &lt;人选&gt; &amp; 选票。下一句前不留空格。"));
     assert(!xml.includes("换届选举<测试>"));
-    assert(xml.includes('w:eastAsia="方正小标宋简体"'));
-    assert(xml.includes('w:eastAsia="仿宋"'));
+    assert(xml.includes('w:eastAsia="方正小标宋"'));
+    assert(xml.includes('w:eastAsia="仿宋_GB2312"'));
     assert(xml.includes('w:eastAsia="黑体"'));
-    assert(xml.includes('w:eastAsia="楷体"'));
-    assert(xml.includes('<w:ind w:firstLine="420"/>'));
-    assert(xml.includes('<w:spacing w:before="0" w:after="0" w:line="560" w:lineRule="exact"/>'));
-    assert(xml.includes('<w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="720" w:footer="720" w:gutter="0"/>'));
+    assert(!xml.includes("楷体"), "正文不得误用楷体");
+    assert(xml.includes('<w:sz w:val="30"/>'));
+    assert.equal((xml.match(/<w:ind w:firstLineChars="200" w:firstLine="600"\/>/g) || []).length, 3, "所有正文含（一）段落均首行缩进2字符");
+    assert(xml.includes('<w:spacing w:lineRule="exact" w:line="560" w:before="0" w:after="0"/>'));
+    assert(xml.includes('<w:pgMar w:top="1440" w:right="1797" w:bottom="1440" w:left="1797" w:header="720" w:footer="720" w:gutter="0"/>'));
     assert.equal((xml.match(/<w:p>/g) || []).length, 5, "空行不应生成多余空白段落");
+    const header = await zip.file("word/header1.xml").async("string");
+    const footer = await zip.file("word/footer1.xml").async("string");
+    assert(header.includes("小宣资料库"));
+    assert(footer.includes("https://xiaoxuanvip.com/"));
     const styles = await zip.file("word/styles.xml").async("string");
     assert(!styles.includes('<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:basedOn'));
-    console.log("通过：上一上线版标题、正文字体、缩进和固定行距已恢复，空行不会撑乱版式。");
+    console.log("通过：原始要求中的仿宋小三、2字符缩进、28磅行距及页眉页脚已恢复，正文不误用楷体且句间无多余空格。");
     const deletion = await service.deletePreparedMaterial(db, item.id, item.revision, "actor");
     assert.equal(deletion.fileRemoved, true);
     assert.equal(fs.existsSync(file), false);
