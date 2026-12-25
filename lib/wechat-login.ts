@@ -152,17 +152,23 @@ export async function loginWithWechatOpenid(
         try {
           const admin = getSupabaseAdmin();
           if (profile.nickname) {
-            await admin.from("profiles").update({ nickname: profile.nickname }).eq("id", boundUserId);
+            // supabase-js 写库失败只返回 error 不抛异常，必须显式检查，否则会静默失败。
+            const { error } = await admin.from("profiles").update({ nickname: profile.nickname }).eq("id", boundUserId);
+            if (error) console.error("[wxlogin] bound nickname sync failed:", error.message);
           }
           if (profile.avatarUrl) {
-            await admin.auth.admin.updateUserById(boundUserId, {
+            const { error } = await admin.auth.admin.updateUserById(boundUserId, {
               app_metadata: { wechat_avatar_url: profile.avatarUrl }
             });
-            // 头像保存在访问令牌的 app_metadata 中，重新签发令牌让新头像立即生效
-            boundTokens = (await boundAccountSignIn(binding.email)) || boundTokens;
+            if (error) {
+              console.error("[wxlogin] bound avatar sync failed:", error.message);
+            } else {
+              // 头像保存在访问令牌的 app_metadata 中，重新签发令牌让新头像立即生效
+              boundTokens = (await boundAccountSignIn(binding.email)) || boundTokens;
+            }
           }
-        } catch {
-          // 资料同步失败不影响登录
+        } catch (error) {
+          console.error("[wxlogin] bound profile sync error:", error);
         }
       }
       try {
@@ -189,13 +195,17 @@ export async function loginWithWechatOpenid(
     tokens = await passwordSignIn(email, password);
   } else if (tokens.user?.id && registrationProfile.avatarUrl) {
     try {
-      await getSupabaseAdmin().auth.admin.updateUserById(tokens.user.id, {
+      const { error } = await getSupabaseAdmin().auth.admin.updateUserById(tokens.user.id, {
         app_metadata: { wechat_avatar_url: registrationProfile.avatarUrl }
       });
-      // 头像保存在访问令牌的 app_metadata 中，重新登录一次让新头像立即生效。
-      tokens = (await passwordSignIn(email, password)) || tokens;
-    } catch {
-      // 头像同步失败不影响登录
+      if (error) {
+        console.error("[wxlogin] avatar sync failed:", error.message);
+      } else {
+        // 头像保存在访问令牌的 app_metadata 中，重新登录一次让新头像立即生效。
+        tokens = (await passwordSignIn(email, password)) || tokens;
+      }
+    } catch (error) {
+      console.error("[wxlogin] avatar sync error:", error);
     }
   }
   if (!tokens || !tokens.user?.id) {
@@ -205,7 +215,7 @@ export async function loginWithWechatOpenid(
   // 首次注册写入默认/授权昵称；老账号仅在本次明确允许且拿到昵称时更新，避免被失败请求清空。
   try {
     const admin = getSupabaseAdmin();
-    await admin
+    const { error } = await admin
       .from("profiles")
       .upsert({
         id: tokens.user.id, email, wechat_openid: openid,
@@ -213,8 +223,9 @@ export async function loginWithWechatOpenid(
           ? { nickname: registrationProfile.nickname || "微信用户" }
           : registrationProfile.nickname ? { nickname: registrationProfile.nickname } : {})
       }, { onConflict: "id" });
-  } catch {
-    // 资料记录失败不影响登录
+    if (error) console.error("[wxlogin] profiles upsert failed:", error.message);
+  } catch (error) {
+    console.error("[wxlogin] profiles upsert error:", error);
   }
 
   try {

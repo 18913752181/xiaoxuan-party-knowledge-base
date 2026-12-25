@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { listMyFavorites, type FavoriteRow } from "@/lib/favorites";
 import { maskAccountEmail, WECHAT_EMAIL_SUFFIX } from "@/lib/display";
 import { AVATAR_OPTIONS, isAvatarKey, ProfileAvatar, resolveAvatarKey, type AvatarKey } from "@/components/ProfileAvatar";
@@ -10,6 +11,7 @@ import { useAuth } from "@/contexts/AuthContext";
 type PageState = "loading" | "guest" | "ready" | "error";
 
 export default function UserPage() {
+  const router = useRouter();
   const { refreshProfile } = useAuth();
   const [state, setState] = useState<PageState>("loading");
   const [email, setEmail] = useState("");
@@ -102,6 +104,9 @@ export default function UserPage() {
     setUserId("");
     setFavorites([]);
     setState("guest");
+    // 退出登录后回资料页，不停留在个人页
+    router.push("/library");
+    router.refresh();
   }
 
   async function unbindWechat() {
