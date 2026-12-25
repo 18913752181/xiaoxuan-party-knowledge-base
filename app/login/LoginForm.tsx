@@ -37,8 +37,6 @@ export default function LoginForm({ modal = false, redirectTo = "", onSuccess }:
   const [method, setMethod] = useState<"wechat" | "email">("wechat");
   const [wechatMode, setWechatMode] = useState<"qr" | "quick">("qr");
   const [showWechatOptions, setShowWechatOptions] = useState(false);
-  const [useWechatName, setUseWechatName] = useState(false);
-  const [useWechatAvatar, setUseWechatAvatar] = useState(false);
   const [agreementAccepted, setAgreementAccepted] = useState(false);
   const [loading, setLoading] = useState<"send" | "verify" | "logout" | "">("");
   const [countdown, setCountdown] = useState(0);
@@ -88,7 +86,7 @@ export default function LoginForm({ modal = false, redirectTo = "", onSuccess }:
     const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
-    const frame = requestAnimationFrame(() => profileDialogRef.current?.querySelector<HTMLElement>("input")?.focus());
+    const frame = requestAnimationFrame(() => profileDialogRef.current?.querySelector<HTMLElement>("button")?.focus());
 
     function onKeyDown(event: KeyboardEvent) {
       if (event.key === "Escape") {
@@ -221,7 +219,7 @@ export default function LoginForm({ modal = false, redirectTo = "", onSuccess }:
     setMessage("已退出登录。");
   }
 
-  function startWechatLogin() {
+  function startWechatLogin(useWechatProfile: boolean) {
     setError("");
     if (!requireAgreement()) {
       setShowWechatOptions(false);
@@ -230,8 +228,10 @@ export default function LoginForm({ modal = false, redirectTo = "", onSuccess }:
     const target = safeRedirectPath(redirectTo || searchParams.get("redirect")) || "/user";
     const params = new URLSearchParams({ return: target, agreement: "1" });
     if (!inWechat) params.set("desktop", "1");
-    if (useWechatName) params.set("name", "1");
-    if (useWechatAvatar) params.set("avatar", "1");
+    if (useWechatProfile) {
+      params.set("name", "1");
+      params.set("avatar", "1");
+    }
     window.location.href = `/api/auth/wechat?${params}`;
   }
 
@@ -331,25 +331,22 @@ export default function LoginForm({ modal = false, redirectTo = "", onSuccess }:
           <div ref={profileDialogRef} role="dialog" aria-modal="true" aria-labelledby="wechat-profile-title" className="w-full max-w-sm rounded-2xl border border-brand-line bg-white p-6 shadow-2xl">
             <div className="flex items-start justify-between gap-4">
               <div>
-                <p className="text-sm text-neutral-500">小宣资料库申请使用</p>
-                <h2 id="wechat-profile-title" className="mt-2 text-xl font-semibold text-brand-ink">你的微信昵称、头像</h2>
+                <p className="text-sm text-neutral-500">小宣资料库 申请使用</p>
+                <h2 id="wechat-profile-title" className="mt-2 text-xl font-semibold text-brand-ink">你的昵称、头像</h2>
               </div>
               <button type="button" aria-label="关闭昵称头像选择" onClick={() => setShowWechatOptions(false)} className="flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full text-2xl font-light text-neutral-500 transition hover:bg-brand-gray hover:text-brand-ink">×</button>
             </div>
-            <fieldset className="mt-5 space-y-2">
-              <label className="flex min-h-12 cursor-pointer items-center gap-3 rounded-xl border border-brand-line px-4 text-sm text-neutral-700">
-                <input type="checkbox" checked={useWechatName} onChange={(event) => setUseWechatName(event.target.checked)} className="h-4 w-4 accent-[#07a954]" />
-                使用微信昵称
-              </label>
-              <label className="flex min-h-12 cursor-pointer items-center gap-3 rounded-xl border border-brand-line px-4 text-sm text-neutral-700">
-                <input type="checkbox" checked={useWechatAvatar} onChange={(event) => setUseWechatAvatar(event.target.checked)} className="h-4 w-4 accent-[#07a954]" />
-                使用微信头像
-              </label>
-            </fieldset>
-            <p className="mt-3 text-xs leading-5 text-neutral-500">仅首次注册时应用，已有账号资料不会被覆盖。不选择也可以继续登录。</p>
+            <div className="mt-6 flex items-center gap-3 rounded-xl border border-brand-line px-4 py-3">
+              <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[#07c160] text-white"><WechatMark className="h-7 w-7" /></span>
+              <div>
+                <p className="text-sm font-medium text-neutral-700">微信用户</p>
+                <p className="mt-0.5 text-xs leading-5 text-neutral-500">允许后使用你的微信昵称、头像</p>
+              </div>
+            </div>
+            <p className="mt-3 text-xs leading-5 text-neutral-500">仅首次注册时应用，已有账号资料不会被覆盖。拒绝将使用默认昵称、头像登录。</p>
             <div className="mt-6 grid grid-cols-2 gap-3">
-              <button type="button" onClick={() => setShowWechatOptions(false)} className="h-11 cursor-pointer rounded-xl bg-brand-gray px-4 text-sm font-medium text-neutral-600 transition hover:bg-neutral-100">取消</button>
-              <button type="button" onClick={startWechatLogin} className="h-11 cursor-pointer rounded-xl bg-[#07c160] px-4 text-sm font-medium text-white transition hover:bg-[#06ad56]">允许并登录</button>
+              <button type="button" onClick={() => startWechatLogin(true)} className="h-11 cursor-pointer rounded-xl bg-[#07c160] px-4 text-sm font-medium text-white transition hover:bg-[#06ad56]">允许</button>
+              <button type="button" onClick={() => startWechatLogin(false)} className="h-11 cursor-pointer rounded-xl bg-brand-gray px-4 text-sm font-medium text-neutral-600 transition hover:bg-neutral-100">拒绝</button>
             </div>
           </div>
         </div>
