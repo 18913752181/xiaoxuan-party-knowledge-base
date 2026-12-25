@@ -47,7 +47,7 @@ async function testDocumentAndService() {
       "./db": {}, "./types": types, "./extract": extract, "./document": document
     });
     const item = await service.prepareMaterial(db, {
-      title: "换届选举<测试>&流程", topic: "换届选举", content: "第一段：会前准备。\n\n第二段：核对 <人选> & 选票。"
+      content: "换届选举<测试>&流程\n\n第一段：会前准备。\n\n第二段：核对 <人选> & 选票。"
     }, "12345678-0000-0000-0000-000000000001");
     assert.equal(item.status, "pending");
     assert.equal(item.line, "material");
@@ -64,9 +64,9 @@ async function testDocumentAndService() {
     assert(xml.includes("换届选举&lt;测试&gt;&amp;流程"));
     assert(xml.includes("第二段：核对 &lt;人选&gt; &amp; 选票。"));
     assert(!xml.includes("换届选举<测试>"));
-    await assert.rejects(service.prepareMaterial(db, { title: "有效标题", topic: "支部建设", content: "" }, "actor"), /请填写资料正文/);
-    await assert.rejects(service.prepareMaterial(db, { title: "有效标题", topic: "不存在的专题", content: "正文" }, "actor"), /专题/);
-    console.log("通过：正文生成有效 DOCX，保存为原创私有待审件，输入校验与 XML 转义正常。");
+    await assert.rejects(service.prepareMaterial(db, { content: "" }, "actor"), /第一行/);
+    await assert.rejects(service.prepareMaterial(db, { content: "有效标题" }, "actor"), /下一行/);
+    console.log("通过：单框首行生成标题、其余生成正文，自动匹配专题并保存为原创私有 DOCX 待审件。");
   } finally {
     process.chdir(previous);
     fs.rmSync(temporary, { recursive: true, force: true });
@@ -97,8 +97,9 @@ export async function GET() { return NextResponse.json({ error: "模拟列表数
 export async function POST(request: Request) {
   const body = await request.json();
   await writeFile(path.join(process.cwd(), "last-request.json"), JSON.stringify(body, null, 2));
-  if (body.title.includes("失败")) return NextResponse.json({ error: "模拟生成失败，正文应保留" }, { status: 500 });
-  return NextResponse.json({ item: { id: "12345678-1234-1234-1234-123456789012", title: body.title, topic: body.topic, status: "pending", fileName: body.title + ".docx" } });
+  const title = String(body.content || "").split("\\n").find((line) => line.trim()) || "";
+  if (title.includes("失败")) return NextResponse.json({ error: "模拟生成失败，正文应保留" }, { status: 500 });
+  return NextResponse.json({ item: { id: "12345678-1234-1234-1234-123456789012", title, topic: "自动匹配专题", status: "pending", fileName: title + ".docx" } });
 }
 `);
 }
@@ -209,33 +210,33 @@ async function testBrowser() {
     await waitFor(cdp, `document.readyState === "complete" && !!document.getElementById("production-content")`, "录入框显示");
     await waitFor(cdp, `document.body.innerText.includes("模拟列表数据库故障")`, "列表故障反馈");
     assert.equal(await evaluate(cdp, `document.getElementById("production-content").getBoundingClientRect().height > 200`), true);
-    console.log("通过：待上传列表返回 503 时，标题、专题、正文录入框和提交按钮仍完整可见。");
+    assert.equal(await evaluate(cdp, `document.querySelectorAll("textarea").length === 1 && document.querySelectorAll("input").length === 0`), true);
+    console.log("通过：页面只有一个内容框，没有独立标题或专题输入框；列表 503 时仍完整可用。");
 
     const title = "党支部换届选举工作流程（浏览器回归）";
-    const content = "一、会前准备\n核对委员职数和候选人名单。\n\n二、会议流程\n严格按照现行制度执行。";
-    await fill(cdp, "production-title", title);
-    await fill(cdp, "production-topic", "换届选举");
+    const body = "一、会前准备\n核对委员职数和候选人名单。\n\n二、会议流程\n严格按照现行制度执行。";
+    const content = title + "\n\n" + body;
     await fill(cdp, "production-content", content, true);
     await waitFor(cdp, `!document.querySelector('button[type="submit"]').disabled`, "提交按钮启用");
     await evaluate(cdp, `document.querySelector('button[type="submit"]').click()`);
     await waitFor(cdp, `document.body.innerText.includes("已生成 Word 待审件")`, "生成成功反馈");
     const payload = JSON.parse(fs.readFileSync(path.join(root, "last-request.json"), "utf8"));
-    assert.deepEqual(payload, { action: "prepare", title, topic: "换届选举", content });
+    assert.deepEqual(payload, { action: "prepare", content });
     assert.equal(await evaluate(cdp, `document.getElementById("production-content").value`), "");
     assert.equal(await evaluate(cdp, `document.body.innerText.includes(${JSON.stringify(title)})`), true);
     const screenshot = await cdp.send("Page.captureScreenshot", { format: "png", captureBeyondViewport: true });
     const shot = path.join(ROOT, "preview-checks", "production-entry-restored.png");
     fs.mkdirSync(path.dirname(shot), { recursive: true });
     fs.writeFileSync(shot, Buffer.from(screenshot.data, "base64"));
-    console.log("通过：真实 Chrome 填写并提交，payload 正确，待审记录及核对入口显示，已保存截图。");
+    console.log("通过：真实 Chrome 在单个内容框完成填写并提交，payload 正确，已保存截图。");
 
-    await fill(cdp, "production-title", "生成失败回归测试");
-    await fill(cdp, "production-content", "这段正文在接口失败后必须保留。", true);
+    const failureContent = "生成失败回归测试\n\n这段正文在接口失败后必须保留。";
+    await fill(cdp, "production-content", failureContent, true);
     await evaluate(cdp, `document.querySelector('button[type="submit"]').click()`);
     await waitFor(cdp, `document.body.innerText.includes("模拟生成失败，正文应保留")`, "生成失败反馈");
-    assert.equal(await evaluate(cdp, `document.getElementById("production-content").value`), "这段正文在接口失败后必须保留。");
+    assert.equal(await evaluate(cdp, `document.getElementById("production-content").value`), failureContent);
     await cdp.send("Page.reload", { ignoreCache: true });
-    await waitFor(cdp, `document.readyState === "complete" && document.getElementById("production-content").value === "这段正文在接口失败后必须保留。"`, "刷新后恢复浏览器草稿");
+    await waitFor(cdp, `document.readyState === "complete" && document.getElementById("production-content").value === ${JSON.stringify(failureContent)}`, "刷新后恢复浏览器草稿");
     console.log("通过：生成失败保留正文，刷新页面后录入草稿恢复，列表故障不隐藏录入区。");
   } finally {
     if (cdp) cdp.close();

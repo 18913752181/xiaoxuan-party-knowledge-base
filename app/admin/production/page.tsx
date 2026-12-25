@@ -4,15 +4,13 @@ import Link from "next/link";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 
 type Draft = { id: string; title: string; topic: string; status: string; fileName?: string };
-type Entry = { title: string; topic: string; content: string };
 const entryKey = "xiaoxuan.admin.production.entry";
-const initialEntry: Entry = { title: "", topic: "支部建设", content: "" };
-const field = "mt-2 min-h-11 w-full rounded-lg border border-[#d7d0c5] bg-white px-3 py-2 text-sm outline-none focus:border-[#6f8f7e] focus:ring-2 focus:ring-[#dce7df]";
+const field = "mt-3 min-h-11 w-full rounded-lg border border-[#d7d0c5] bg-white px-4 py-3 text-sm outline-none focus:border-[#6f8f7e] focus:ring-2 focus:ring-[#dce7df]";
 
 export default function ProductionPage() {
   const [items, setItems] = useState<Draft[] | null>(null);
   const [error, setError] = useState("");
-  const [entry, setEntry] = useState<Entry>(initialEntry);
+  const [content, setContent] = useState("");
   const [entryReady, setEntryReady] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [message, setMessage] = useState("");
@@ -38,24 +36,30 @@ export default function ProductionPage() {
   useEffect(() => {
     try {
       const saved = JSON.parse(localStorage.getItem(entryKey) || "null");
-      if (saved && typeof saved.title === "string" && typeof saved.topic === "string" && typeof saved.content === "string") setEntry(saved);
+      if (typeof saved === "string") setContent(saved);
+      // Preserve drafts created by the short-lived split-field version.
+      else if (saved && typeof saved.content === "string") setContent((saved.title ? saved.title + "\n\n" : "") + saved.content);
     } catch { /* An invalid local draft must never hide the entry form. */ }
     setEntryReady(true);
   }, []);
 
   useEffect(() => {
     if (!entryReady) return;
-    try { localStorage.setItem(entryKey, JSON.stringify(entry)); } catch { /* Storage limits do not block production. */ }
-  }, [entry, entryReady]);
+    try { localStorage.setItem(entryKey, JSON.stringify(content)); } catch { /* Storage limits do not block production. */ }
+  }, [content, entryReady]);
+
+  const lines = content.split(/\r?\n/);
+  const firstLine = lines.findIndex((line) => line.trim());
+  const complete = firstLine >= 0 && lines.slice(firstLine + 1).join("\n").trim().length > 0;
 
   async function prepare(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (submitting) return;
+    if (submitting || !complete) return;
     setSubmitting(true); setMessage(""); setPrepared(null);
     try {
       const response = await fetch("/api/admin/production", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "prepare", ...entry })
+        body: JSON.stringify({ action: "prepare", content })
       });
       const result = await response.json();
       if (!response.ok) throw Error(result.error || "生成失败，请重试");
@@ -63,7 +67,7 @@ export default function ProductionPage() {
       setItems((current) => [item, ...(current || []).filter((row) => row.id !== item.id)]);
       setPrepared(item);
       setMessage("已生成 Word 待审件，请核对后再上传，当前尚未公开。");
-      setEntry((current) => ({ ...current, title: "", content: "" }));
+      setContent("");
     } catch (reason) {
       setMessage(reason instanceof Error ? reason.message : "生成失败，请重试");
     } finally { setSubmitting(false); }
@@ -79,21 +83,13 @@ export default function ProductionPage() {
 
       <section aria-labelledby="production-entry-title" className="mt-6 rounded-2xl border border-[#d9e2db] bg-white p-5 shadow-sm sm:p-6">
         <h2 id="production-entry-title" className="text-xl font-semibold">录入资料，生成待审件</h2>
-        <p className="mt-2 text-sm leading-6 text-[#6d746f]">填写正文后生成私有 Word 待审件。保存后还需在下方核对，不会直接公开。</p>
+        <p className="mt-2 text-sm leading-6 text-[#6d746f]">全部内容在这一个框里完成：第一行作为资料标题，其余作为正文，专题自动匹配。生成后仍需核对，不会直接公开。</p>
         <form className="mt-5" onSubmit={prepare}>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <label htmlFor="production-title" className="text-sm font-medium">资料标题
-              <input id="production-title" name="title" required minLength={2} maxLength={180} value={entry.title} onChange={(event) => setEntry((current) => ({ ...current, title: event.target.value }))} className={field} placeholder="例如：党支部换届选举工作流程" />
-            </label>
-            <label htmlFor="production-topic" className="text-sm font-medium">所属专题
-              <input id="production-topic" name="topic" required maxLength={50} value={entry.topic} onChange={(event) => setEntry((current) => ({ ...current, topic: event.target.value }))} className={field} />
-            </label>
-          </div>
-          <label htmlFor="production-content" className="mt-4 block text-sm font-medium">资料正文</label>
-          <textarea id="production-content" name="content" required maxLength={100000} rows={14} value={entry.content} onChange={(event) => setEntry((current) => ({ ...current, content: event.target.value }))} className={field + " resize-y leading-7"} placeholder="在这里粘贴或填写资料正文……" />
+          <label htmlFor="production-content" className="sr-only">资料完整内容</label>
+          <textarea id="production-content" name="content" required maxLength={100000} rows={18} value={content} onChange={(event) => setContent(event.target.value)} className={field + " resize-y text-base leading-8"} placeholder={"在这里粘贴或填写完整资料……\n\n第一行：资料标题\n空一行\n从下一行开始：资料正文"} />
           <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
-            <span className="text-xs text-[#7b817d]">{entry.content.length} / 100000 字 · 未提交内容保存在当前浏览器</span>
-            <button type="submit" disabled={submitting || !entry.title.trim() || !entry.topic.trim() || !entry.content.trim()} className="min-h-11 rounded-full bg-[#6f8f7e] px-6 py-2.5 text-sm font-medium text-white transition hover:bg-[#5d7c6c] disabled:cursor-not-allowed disabled:opacity-45">{submitting ? "正在生成…" : "生成待审资料"}</button>
+            <span className="text-xs text-[#7b817d]">{content.length} / 100000 字 · 未提交内容保存在当前浏览器</span>
+            <button type="submit" disabled={submitting || !complete} className="min-h-11 rounded-full bg-[#6f8f7e] px-6 py-2.5 text-sm font-medium text-white transition hover:bg-[#5d7c6c] disabled:cursor-not-allowed disabled:opacity-45">{submitting ? "正在生成…" : "生成待审资料"}</button>
           </div>
         </form>
         {message ? <p role={prepared ? "status" : "alert"} className={"mt-4 rounded-lg p-3 text-sm " + (prepared ? "bg-[#edf3ef] text-[#486455]" : "bg-[#fff2f0] text-[#a6404d]")}>{message}</p> : null}
