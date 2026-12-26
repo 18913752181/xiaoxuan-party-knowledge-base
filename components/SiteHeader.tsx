@@ -55,6 +55,8 @@ export function SiteHeader() {
     };
   }, [pathname]);
 
+  const mobileActiveIndex = navItems.findIndex((item) => navItemActive(item.href, pathname, hash));
+
   return (
     <>
       <header className="sticky top-0 z-40 hidden border-b border-brand-line bg-white/92 backdrop-blur-xl lg:block">
@@ -97,18 +99,30 @@ export function SiteHeader() {
         </div>
         </div>
       </header>
-      <nav className="fixed inset-x-0 bottom-0 z-50 grid grid-cols-4 border-t border-brand-line bg-white/95 px-3 pb-[calc(0.5rem+env(safe-area-inset-bottom))] pt-2 text-center text-[11px] text-neutral-500 shadow-[0_-8px_24px_rgba(35,43,52,0.055)] backdrop-blur-xl lg:hidden" aria-label="移动端导航">
-        {navItems.map((item) => <MobileNavItem key={item.href} href={item.href} label={item.label} active={navItemActive(item.href, pathname, hash)} />)}
+      <nav className="fixed inset-x-0 bottom-0 z-50 border-t border-brand-line bg-white/90 px-3 pb-[calc(0.5rem+env(safe-area-inset-bottom))] pt-2 text-center text-[11px] text-neutral-500 shadow-[0_-8px_24px_rgba(35,43,52,0.055)] backdrop-blur-xl lg:hidden" aria-label="移动端导航">
+        <div className="relative grid grid-cols-4">
+          {mobileActiveIndex >= 0 ? <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-y-0 left-0 z-0 w-1/4 rounded-xl border border-white/90 shadow-[0_4px_16px_rgba(35,43,52,0.10),inset_0_1px_0_rgba(255,255,255,0.95)] backdrop-blur-xl backdrop-saturate-150 motion-safe:transition-transform motion-safe:duration-500 motion-safe:ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none"
+            style={{
+              transform: `translateX(${mobileActiveIndex * 100}%)`,
+              background: "linear-gradient(135deg, rgba(255,255,255,0.88), rgba(232,237,240,0.62))",
+              backdropFilter: "blur(14px) saturate(140%)",
+              WebkitBackdropFilter: "blur(14px) saturate(140%)"
+            }}
+          /> : null}
+          {navItems.map((item) => <MobileNavItem key={item.href} href={item.href} label={item.label} active={navItemActive(item.href, pathname, hash)} />)}
+        </div>
       </nav>
     </>
   );
 }
 
 function MobileNavItem({ href, label, active }: { href: string; label: string; active: boolean }) {
-  const className = `flex items-center justify-center rounded-xl px-1 py-3 text-sm transition-[background-color,color,transform] duration-150 active:scale-[0.98] ${
+  const className = `relative z-10 flex items-center justify-center rounded-xl px-1 py-3 text-sm transition-[color,transform] duration-150 active:scale-[0.98] ${
     active
-      ? "bg-[#fff1f2] font-semibold text-brand-red"
-      : "text-neutral-500 hover:bg-[#f1f3f5] hover:text-brand-red"
+      ? "font-semibold text-brand-red"
+      : "text-neutral-500 hover:text-brand-red"
   }`;
   const content = <span>{label}</span>;
   if (href.includes("#")) {

@@ -272,22 +272,11 @@ export default function MaterialPurchaseCheckout({ material, hasPreview = false,
 
   const button = "mt-4 min-h-11 w-full rounded-xl border border-[#e0cfaa] bg-[#f4ead6] px-4 py-2 text-sm font-semibold text-[#5d4729] hover:bg-[#eee0c4] disabled:opacity-50";
   const purchasing = guest || (access && !access.allowed && (bundleLive || !access.remaining) && !order);
-  const description = material.description?.trim();
 
   return (
     <main className="mx-auto max-w-2xl px-4 py-8">
       <Link href="/library/materials" className="text-sm text-neutral-600">返回资料列表</Link>
       <section className="mt-4 rounded-2xl border border-brand-line bg-white p-5">
-        <div className="flex items-start gap-4 sm:gap-6">
-          <div aria-hidden="true" className="flex aspect-[3/4] w-24 shrink-0 flex-col justify-between rounded-xl bg-[#f2efe8] p-3 text-[#76624c] sm:w-32 sm:p-4">
-            <span className="line-clamp-4 text-xs font-semibold leading-relaxed sm:text-sm">{material.title}</span>
-            <span className="border-t border-[#d9d1c6] pt-2 text-xs uppercase">{material.file_type}</span>
-          </div>
-          <div className="min-w-0">
-            <h1 className="break-words text-xl font-semibold leading-snug text-brand-ink sm:text-2xl">{material.title}</h1>
-            {description && description !== "待补充" ? <p className="mt-3 line-clamp-4 whitespace-pre-line text-sm leading-relaxed text-neutral-600">{description}</p> : null}
-          </div>
-        </div>
         {hasPreview ? <MaterialPurchasePreview key={slug} slug={slug} /> : null}
         {bundlePreview ? <>
           <div className="mt-7 rounded-xl border border-[#796031] bg-[#fffdf7] px-4 py-4">
