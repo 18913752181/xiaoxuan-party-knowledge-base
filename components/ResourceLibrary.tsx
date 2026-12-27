@@ -306,12 +306,7 @@ export function ResourceLibrary({
     <div className="xuan-shell">
       <section className={libraryOnly ? "bg-white" : "bg-brand-paper"}>
         <div className={`mx-auto px-5 ${libraryOnly ? "max-w-6xl py-8 lg:px-8 lg:py-10" : "max-w-5xl pb-3 pt-12 text-center lg:px-8 lg:pb-4 lg:pt-16"}`}>
-          {libraryOnly ? (
-            <div className="max-w-2xl">
-              <h1 className="text-3xl font-semibold leading-tight tracking-tight text-brand-ink md:text-4xl">全部资料</h1>
-              <p className="mt-2 text-sm leading-7 text-neutral-600">按专题、更新时间和使用场景，快速找到可直接使用的资料。</p>
-            </div>
-          ) : (
+          {!libraryOnly && (
             <div className="mx-auto max-w-3xl">
               <div className="flex flex-col items-center justify-center gap-3 sm:flex-row sm:gap-5">
                 <DimmoCompanion />
@@ -321,7 +316,7 @@ export function ResourceLibrary({
               </div>
             </div>
           )}
-          <form onSubmit={submitSearch} className={`xuan-search-shell ${libraryOnly ? "mt-6 max-w-3xl" : "mt-8"} flex items-center rounded-3xl p-2 pl-5 transition-[border-color,box-shadow] duration-150`}>
+          <form onSubmit={submitSearch} className={`xuan-search-shell ${libraryOnly ? "max-w-3xl" : "mt-8"} flex items-center rounded-3xl p-2 pl-5 transition-[border-color,box-shadow] duration-150`}>
             <span className="mr-3 text-xl text-neutral-400" aria-hidden="true">⌕</span>
             <label htmlFor="material-search" className="sr-only">搜索资料</label>
             <input id="material-search" type="search" value={keyword} onChange={(event) => setKeyword(event.target.value)} placeholder="搜索发展党员、换届选举……" className="h-14 min-w-0 flex-1 bg-transparent text-sm text-brand-ink outline-none placeholder:text-neutral-500 md:text-base" />
@@ -439,13 +434,13 @@ export function ResourceLibrary({
             <div className="mt-4 flex flex-col gap-3 rounded-2xl border border-brand-line bg-[#fafbfc] px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
               <div className="flex flex-wrap items-center gap-3 text-sm">
                 <button type="button" onClick={toggleVisibleSelection} className="min-h-10 rounded-xl border border-[#dfe3e7] bg-white px-3.5 font-medium text-neutral-700 transition-[border-color,background-color,transform] duration-150 hover:border-[#cbd2d9] hover:bg-[#f8f9fa] active:scale-[0.98]">
-                  {allVisibleSelected ? "取消全选" : "全选"}
+                  {allVisibleSelected ? "取消本页全选" : "本页全选"}
                 </button>
                 <span className="text-neutral-500" aria-live="polite">已选 <b className="font-semibold text-brand-ink">{selectedSlugs.length}</b> 份</span>
                 {selectedSlugs.length ? <button type="button" onClick={() => setSelectedSlugs([])} className="min-h-10 px-1 text-neutral-500 hover:text-brand-red">清空选择</button> : null}
               </div>
               <div className="w-full shrink-0 sm:w-80">
-                <button type="button" onClick={requestBatchDownload} disabled={!selectedSlugs.length || isBatchDownloading} className="disabled:cursor-not-allowed disabled:opacity-50 min-h-11 w-full rounded-xl border border-[#dfe3e7] bg-[#f4f5f6] px-5 text-sm font-semibold text-[#30343a] transition-[background-color,border-color,transform] duration-150 hover:border-[#cfd5db] hover:bg-[#e9ecef] active:scale-[0.98] disabled:cursor-not-allowed disabled:border-[#e7e9ec] disabled:bg-[#f7f8f9] disabled:text-[#a4abb2]">
+                <button type="button" onClick={requestBatchDownload} disabled={!selectedSlugs.length || isBatchDownloading} className="min-h-11 w-full rounded-xl border border-[#eee1c7] bg-[#fff9ec] px-5 text-sm font-semibold text-[#80612e] transition-[background-color,border-color,transform] duration-150 hover:border-[#e3c98f] hover:bg-[#fff1d2] active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50">
                   {isBatchDownloading ? "正在打包..." : `批量下载${selectedSlugs.length ? `（${selectedSlugs.length}）` : ""}`}
                 </button>
                 <p className="mt-2 text-xs leading-5 text-neutral-400">仅限本人工作使用，请勿转售、公开传播或异常高频下载。</p>
