@@ -1,3 +1,5 @@
+import { createReadStream } from "node:fs";
+import { Readable } from "node:stream";
 import { readFile, stat } from "fs/promises";
 import path from "path";
 import JSZip from "jszip";
@@ -66,14 +68,14 @@ async function download(request: Request, bundleRequest: boolean) {
     }
     const slugs = Array.from(new Set<string>(body.slugs.map((slug: string) => slug.replace(/^content-/, ""))));
     if (bundleRequest && slugs.length < 2) return error("资料包清单不完整，请联系站长核对。", 409);
-    const files: Array<{ path: string; name: string; buffer?: Buffer }> = [];
+    const files: Array<{ path: string; name: string }> = [];
     const used = new Set<string>();
     let size = 0;
     for (const slug of slugs) {
       const file = await getContentUnitDownloadFilePath(slug);
       if (!file) return error("所选资料中有文件已移除或尚未上传，请刷新列表后重试。", 404);
       size += (await stat(file.path)).size;
-      if (size > 100 * 1024 * 1024) return error("本次资料总大小超过 100 MB，请分批下载。", 413);
+      if (!bundleRequest && size > 100 * 1024 * 1024) return error("本次资料总大小超过 100 MB，请分批下载。", 413);
       const original = (file.file?.originalName || `${file.title}${path.extname(file.path)}`).replace(/[<>:"/\\|?*\u0000-\u001f]/g, "-");
       if (original === "." || original === "..") return error("文件名无效。", 409);
       let name = original;
@@ -83,17 +85,39 @@ async function download(request: Request, bundleRequest: boolean) {
       used.add(name.toLowerCase());
       files.push({ path: file.path, name });
     }
-    await Promise.all(files.map(async (file) => { file.buffer = await readFile(file.path); }));
-    const zip = new JSZip();
-    for (const file of files) zip.file(file.name, file.buffer!);
-    if (Object.keys(zip.files).length !== slugs.length) return error("资料包文件数量不符，请重试。", 409);
-    const buffer = await zip.generateAsync({ type: "nodebuffer", compression: "DEFLATE", compressionOptions: { level: 3 } });
-    await Promise.all(slugs.map((slug) => updateContentUnitCounter(slug, "downloadCount", 1).catch(() => {})));
-    return finish(new NextResponse(new Uint8Array(buffer), { headers: {
+    const headers = {
       "Content-Type": "application/zip",
       "X-Material-Count": String(slugs.length),
       "Content-Disposition": "attachment; filename=materials.zip; filename*=UTF-8''" + encodeURIComponent(nameOfZip)
-    } }));
+    };
+    const zip = new JSZip();
+    const recordDownloads = () => Promise.all(slugs.map(slug =>
+      updateContentUnitCounter(slug, "downloadCount", 1).catch(() => {})
+    ));
+
+    if (bundleRequest) {
+      // JSZip queues all entries up front. Open each file only when its entry starts.
+      for (const file of files) {
+        const source = Readable.from((async function* () {
+          yield* createReadStream(file.path) as unknown as AsyncIterable<Buffer>;
+        })(), { objectMode: false });
+        zip.file(file.name, source as unknown as NodeJS.ReadableStream);
+      }
+      const stream = zip.generateNodeStream({
+        streamFiles: true,
+        compression: "DEFLATE",
+        compressionOptions: { level: 3 }
+      }) as unknown as Readable;
+      stream.once("end", () => { void recordDownloads(); });
+      return finish(new NextResponse(Readable.toWeb(stream as unknown as NodeJS.ReadableStream) as ReadableStream<Uint8Array>, {
+        headers: { ...headers, "X-Accel-Buffering": "no" }
+      }));
+    }
+
+    for (const file of files) zip.file(file.name, await readFile(file.path));
+    const buffer = await zip.generateAsync({ type: "nodebuffer", compression: "DEFLATE", compressionOptions: { level: 3 } });
+    await recordDownloads();
+    return finish(new NextResponse(new Uint8Array(buffer), { headers }));
   } catch {
     return error("资料打包或权限核验暂时失败，请稍后重试。", 503);
   }
