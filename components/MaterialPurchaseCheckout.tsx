@@ -34,6 +34,10 @@ export default function MaterialPurchaseCheckout({ material, hasPreview = false,
   const bundleLive = bundlePreview?.live === true;
   const login = "/login?redirect=" + encodeURIComponent(page + "&plan=" + plan);
   const [access, setAccess] = useState<Access | null>(null);
+  useEffect(() => {
+    document.title = (access?.allowed ? "下载" : "资料详情") + " | 小宣资料库";
+  }, [access?.allowed]);
+
   const [guest, setGuest] = useState(false);
   const [message, setMessage] = useState("");
   const [androidWechat, setAndroidWechat] = useState(false);

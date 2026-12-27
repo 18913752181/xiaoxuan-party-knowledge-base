@@ -11,7 +11,7 @@ export function generateMetadata({ params }: { params: { topic: string } }): Met
   const topic = getWorkTopic(params.topic);
   const name = topic?.name || decodeURIComponent(params.topic);
   const description = topic?.summary || `查看${name}的工作流程、制度依据、清单、常见问题和模板资料。`;
-  return { title: `${name}专题｜小宣资料库`, description };
+  return { title: `${name}专题`, description };
 }
 
 function genericTopic(value: string): WorkTopic {

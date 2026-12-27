@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
-  title: { absolute: "小宣资料库年卡" },
+  title: "会员支付",
   description: "开通资料库年卡，有效期内可下载全站资料。",
   alternates: { canonical: "/membership/payment" },
   openGraph: {

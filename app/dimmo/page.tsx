@@ -5,7 +5,7 @@ import { DimmoCompanion } from "@/components/DimmoCompanion";
 import { QrProductEntry } from "@/components/QrProductEntry";
 
 export const metadata: Metadata = {
-  title: { absolute: "小宣干货社简介" },
+  title: "小宣干货社简介",
   description: "认识小宣干货社、喵喵工作台、Dimmo 和小宣社长，以及资料、教育基地工具、待办提醒和人工专业支持。"
 };
 

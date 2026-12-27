@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect } from "react";
 import Link from "next/link";
 import { useMaterialAccess } from "@/components/useMaterialAccess";
 import { useAuth } from "@/contexts/AuthContext";
@@ -8,6 +9,10 @@ import { ProfileAvatar } from "@/components/ProfileAvatar";
 
 export default function MePage() {
   const { profile, loading } = useAuth();
+
+  useEffect(() => {
+    if (!loading) document.title = (profile ? "我的账户" : "登录") + " | 小宣资料库";
+  }, [loading, profile]);
 
   const result = useMaterialAccess();
   const access = result?.access;

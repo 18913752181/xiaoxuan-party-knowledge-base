@@ -39,6 +39,18 @@ export function ResourceLibrary({
   const [materials, setMaterials] = useState<Material[]>(initialMaterials);
   const [keyword, setKeyword] = useState(initialKeyword);
   const [submittedKeyword, setSubmittedKeyword] = useState(initialKeyword);
+  useEffect(() => {
+    const updateTitle = () => {
+      const title = !libraryOnly && window.location.hash === "#submit-question"
+        ? "提问"
+        : submittedKeyword.trim() ? "搜索" : libraryOnly ? "全部资料" : "资料库首页";
+      document.title = title + " | 小宣资料库";
+    };
+    updateTitle();
+    window.addEventListener("hashchange", updateTitle);
+    return () => window.removeEventListener("hashchange", updateTitle);
+  }, [libraryOnly, submittedKeyword]);
+
   const [topic, setTopic] = useState(initialTopic || topicAllOption);
   const [favoriteSlugs, setFavoriteSlugs] = useState<string[]>([]);
   const [message, setMessage] = useState("");

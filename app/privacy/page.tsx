@@ -1,7 +1,7 @@
 import LegalDocumentPage from "@/app/legal/LegalDocumentPage";
 
 export const metadata = {
-  title: "隐私政策｜小宣资料库",
+  title: "隐私政策",
   description: "小宣资料库个人信息收集、使用、共享、保存与保护规则"
 };
 

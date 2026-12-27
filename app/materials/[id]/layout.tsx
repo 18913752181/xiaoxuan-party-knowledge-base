@@ -11,7 +11,7 @@ export async function generateMetadata({ params }: { params: { id: string } }): 
     return { title: "资料未找到", robots: { index: false, follow: false } };
   }
 
-  const title = unit.seo.seoTitle || unit.meta.title;
+  const title = (unit.seo.seoTitle || unit.meta.title).replace(/^【小宣资料库】\s*/, "").replace(/\s*[|｜]\s*小宣资料库$/, "");
   const description = (unit.seo.seoDescription || unit.meta.summary || unit.summary || unit.introduction || "查看工作资料与填写说明。")
     .replace(/\s+/g, " ")
     .slice(0, 160);

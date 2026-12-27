@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { annualWorkPlan, workTopics } from "@/lib/work-platform";
 
-export const metadata: Metadata = { title: "党支部全年工作导航｜小宣资料库", description: "按1月至12月梳理党支部常见工作，快速进入对应工作专题、流程与资料。" };
+export const metadata: Metadata = { title: "党支部全年工作导航", description: "按1月至12月梳理党支部常见工作，快速进入对应工作专题、流程与资料。" };
 
 export default function AnnualWorkPlanPage({ searchParams }: { searchParams: { month?: string } }) {
   const selectedMonth = Number(searchParams.month);

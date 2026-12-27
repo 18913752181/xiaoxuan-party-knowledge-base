@@ -5,6 +5,8 @@ import MaterialPurchaseCheckout from "@/components/MaterialPurchaseCheckout";
 import { supportsMaterialPreview } from "@/lib/material-preview";
 import { availableBundleSlugs, getMaterialBundle } from "@/lib/material-bundles";
 
+export const metadata = { title: "资料详情" };
+
 export const dynamic = "force-dynamic";
 
 export default async function MaterialPurchasePage({ searchParams }: { searchParams: { slug?: string } }) {

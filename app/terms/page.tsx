@@ -1,7 +1,7 @@
 import LegalDocumentPage from "@/app/legal/LegalDocumentPage";
 
 export const metadata = {
-  title: "用户服务协议｜小宣资料库",
+  title: "用户服务协议",
   description: "小宣资料库账号、资料、会员订单及服务使用规则"
 };
 

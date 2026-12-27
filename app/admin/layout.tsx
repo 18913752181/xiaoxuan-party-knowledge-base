@@ -1,3 +1,4 @@
+import AdminPageTitle from "./AdminPageTitle";
 import type { ReactNode } from "react";
 import { redirect } from "next/navigation";
 import { getServerSession } from "@/lib/server-auth";
@@ -21,5 +22,5 @@ export default async function AdminLayout({ children }: { children: ReactNode })
   const profile = await getMembership(session.user.id, session.accessToken).catch(() => null);
   if (!profile?.is_admin) redirect("/");
 
-  return <>{children}</>;
+  return <><AdminPageTitle />{children}</>;
 }
