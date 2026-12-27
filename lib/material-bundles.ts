@@ -1,6 +1,6 @@
 import "server-only";
 import bundles from "@/lib/material-bundle-preview.json";
-import { getContentUnitDownloadFilePath } from "@/lib/content-units";
+import { listContentUnits, getContentUnitDownloadFilePath } from "@/lib/content-units";
 
 const products = [
   { ...bundles[0], key: "election", amountTotal: 2990 },
@@ -11,15 +11,20 @@ export function materialBundleName(amountTotal: number) {
   return products.find(product => product.amountTotal === amountTotal)?.name;
 }
 
-export function getMaterialBundle(slug: string) {
+export async function getMaterialBundle(slug: string) {
   const live = process.env.MATERIAL_BUNDLE_SALES === "1";
   if (!live && process.env.MATERIAL_BUNDLE_PREVIEW !== "1") return undefined;
-  const product = products.find(bundle => bundle.materials.some(material => material.slug === slug));
-  return product && { ...product, live };
+  const units = live ? await listContentUnits() : [];
+  const topic = units.find(unit => unit.slug === slug)?.meta.topic;
+  const product = products.find(bundle => bundle.name === topic + "资料包") ?? products.find(bundle => bundle.materials.some(material => material.slug === slug));
+  if (!product) return undefined;
+  const published = units.filter(unit => unit.meta.topic + "资料包" === product.name);
+  const slugs = new Set([...product.materials.map(item => item.slug), ...published.map(unit => unit.slug)]);
+  return { ...product, live, slugs: Array.from(slugs) };
 }
 
-export async function availableBundleSlugs(bundle: NonNullable<ReturnType<typeof getMaterialBundle>>) {
-  const results = await Promise.all(bundle.materials.map(async ({ slug }) =>
+export async function availableBundleSlugs(bundle: NonNullable<Awaited<ReturnType<typeof getMaterialBundle>>>) {
+  const results = await Promise.all(bundle.slugs.map(async slug =>
     (await getContentUnitDownloadFilePath(slug)) ? slug : null
   ));
   return results.filter((slug): slug is string => slug !== null);

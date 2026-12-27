@@ -22,8 +22,8 @@ export async function GET(request: Request) {
   const order = searchParams.get("order");
   if (!validSlug(slug)) return NextResponse.json({ error: "缺少资料编号。" }, { status: 400 });
   let status: string | null = null;
-  const bundle = getMaterialBundle(slug);
   try {
+    const bundle = order ? undefined : await getMaterialBundle(slug);
     if (order) {
       if (!isMaterialPurchaseOrder(order)) return NextResponse.json({ error: "订单无效。" }, { status: 400 });
       const orders = getSupabaseAdmin().from("material_purchase_orders");
@@ -50,7 +50,7 @@ export async function GET(request: Request) {
     }
     const [member, access] = await Promise.all([getMaterialEntitlement(session.user.id), materialPurchaseAccess(session.user.id, slug)]);
     const pendingQuery = () => getSupabaseAdmin().from("material_purchase_orders")
-      .select("out_trade_no,pay_data").eq("user_id", session.user.id).eq("status", "pending");
+      .select("out_trade_no,pay_data,amount_total").eq("user_id", session.user.id).eq("status", "pending");
     const bundlePending = bundle?.live
       ? await pendingQuery().eq("bundle_key", bundle.key).contains("bundle_slugs", [slug]).maybeSingle()
       : null;
@@ -61,7 +61,15 @@ export async function GET(request: Request) {
     const openid = cookies().get("wx_openid")?.value;
     const resume = pending?.pay_data?.prepayId && openid && pending.pay_data.openid === openid
       ? signJsapiPayParams(pending.pay_data.prepayId) : null;
-    const response = NextResponse.json({ allowed: member.canDownload || access.owned, remaining: access.remaining, status,
+    const paidBundle = process.env.MATERIAL_BUNDLE_SALES === "1"
+      ? await getSupabaseAdmin().from("material_purchase_orders").select("out_trade_no")
+        .eq("user_id", session.user.id).eq("status", "paid").contains("bundle_slugs", [slug]).limit(1).maybeSingle()
+      : null;
+    if (paidBundle?.error) throw paidBundle.error;
+    const response = NextResponse.json({
+      bundleOrder: paidBundle?.data?.out_trade_no ?? null,
+      pendingPlan: pending?.amount_total === 390 ? "single" : pending?.amount_total === 490 ? "pair" : "bundle",
+      allowed: member.canDownload || access.owned, remaining: access.remaining, status,
       jsapi: wechatJsapiConfigured(), pendingOrder: pending?.out_trade_no || null, codeUrl: pending?.pay_data?.codeUrl || null, resume },
       { headers: { "Cache-Control": "private, no-store" } });
     if (session.refreshedTokens) applyAuthCookies(response, session.refreshedTokens);
@@ -80,9 +88,6 @@ export async function POST(request: Request) {
   const slug = body?.slug;
   const plan = body?.plan;
   if (!validSlug(slug) || (plan !== "single" && plan !== "pair" && plan !== "bundle")) return NextResponse.json({ error: "购买方案无效。" }, { status: 400 });
-  const product = getMaterialBundle(slug);
-  const bundle = product?.live ? product : undefined;
-  if (Boolean(bundle) !== (plan === "bundle")) return NextResponse.json({ error: "购买方案已更新，请刷新页面。" }, { status: 409 });
   const jsapi = body.jsapi === true;
   if (!wechatPayConfigured() || (jsapi && !wechatJsapiConfigured())) return NextResponse.json({ error: "支付暂不可用。" }, { status: 503 });
   const openid = jsapi ? cookies().get("wx_openid")?.value : "";
@@ -91,11 +96,14 @@ export async function POST(request: Request) {
   let outTradeNo = "";
   const admin = getSupabaseAdmin();
   try {
+    const product = plan === "bundle" ? await getMaterialBundle(slug) : undefined;
+    const bundle = product?.live ? product : undefined;
+    if (plan === "bundle" && !bundle) return NextResponse.json({ error: "购买方案已更新，请刷新页面。" }, { status: 409 });
     if (!(await getContentUnitDownloadFilePath(slug))) return NextResponse.json({ error: "资料已下架或没有下载文件。" }, { status: 404 });
     const [member, access] = await Promise.all([getMaterialEntitlement(session.user.id), materialPurchaseAccess(session.user.id, slug)]);
-    if (member.canDownload || access.owned || (!bundle && access.remaining > 0)) return NextResponse.json({ error: "已有下载权益，请刷新后直接下载。" }, { status: 409 });
+    if (member.canDownload || access.owned || access.remaining > 0) return NextResponse.json({ error: "已有下载权益，请刷新后直接下载。" }, { status: 409 });
     const bundleSlugs = bundle ? await availableBundleSlugs(bundle) : [];
-    if (bundle && (!bundleSlugs.includes(slug) || bundleSlugs.length < 2)) {
+    if (bundle && ((body.count != null && body.count !== bundleSlugs.length) || !bundleSlugs.includes(slug) || bundleSlugs.length < 2)) {
       return NextResponse.json({ error: "资料包暂不可购买。" }, { status: 409 });
     }
     const amountTotal = bundle?.amountTotal ?? (plan === "pair" ? 490 : 390);

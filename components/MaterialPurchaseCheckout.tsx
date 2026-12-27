@@ -7,9 +7,10 @@ import { downloadMaterialFile, isAndroidWechat, unlockMaterialForDownload } from
 import type { Material } from "@/lib/types";
 import MaterialPurchasePreview from "@/components/MaterialPurchasePreview";
 
-type Access = { allowed: boolean; remaining: number; status: string | null; jsapi: boolean; pendingOrder: string | null; codeUrl: string | null; resume: Record<string, string> | null };
-type Plan = "single" | "pair" | "annual";
+type Access = { bundleOrder?: string; pendingPlan?: Plan; allowed: boolean; remaining: number; status: string | null; jsapi: boolean; pendingOrder: string | null; codeUrl: string | null; resume: Record<string, string> | null };
+type Plan = "bundle" | "single" | "pair" | "annual";
 type BundlePreview = { name: string; price: string; count: number; live: boolean };
+const zipUrl = (order: string) => "/api/content-units/batch-download?order=" + encodeURIComponent(order);
 const qrUrl = (codeUrl: string) => "/api/payments/wechat/qrcode?url=" + encodeURIComponent(codeUrl);
 
 async function invokeWechat(params: Record<string, string>): Promise<"ok" | "cancelled"> {
@@ -29,7 +30,7 @@ export default function MaterialPurchaseCheckout({ material, hasPreview = false,
   const slug = material.slug || material.id;
   const page = "/membership/materials?slug=" + encodeURIComponent(slug);
   const endpoint = "/api/payments/materials?slug=" + encodeURIComponent(slug);
-  const [plan, setPlan] = useState<Plan>("annual");
+  const [plan, setPlan] = useState<Plan>(bundlePreview ? "bundle" : "annual");
   const bundleLive = bundlePreview?.live === true;
   const login = "/login?redirect=" + encodeURIComponent(page + "&plan=" + plan);
   const [access, setAccess] = useState<Access | null>(null);
@@ -58,7 +59,7 @@ export default function MaterialPurchaseCheckout({ material, hasPreview = false,
     setShowCopyField(false);
     const params = new URLSearchParams(location.search);
     const requestedPlan = params.get("plan");
-    if (requestedPlan === "single" || requestedPlan === "pair" || requestedPlan === "annual") setPlan(requestedPlan);
+    if (requestedPlan === "single" || requestedPlan === "pair") setPlan(requestedPlan);
     if (params.get("jsapi") === "error") setMessage("微信授权未完成，请重试。");
     fetch(endpoint, { signal: ctrl.signal, cache: "no-store" })
       .then(async (response) => {
@@ -70,6 +71,7 @@ export default function MaterialPurchaseCheckout({ material, hasPreview = false,
         if (data.pendingOrder && !data.allowed) {
           setAnnualOrder(false);
           setAnnualResume(null);
+          if (data.pendingPlan) setPlan(data.pendingPlan);
           setOrder(data.pendingOrder);
           if (data.codeUrl) setQr(qrUrl(data.codeUrl));
         } else if (!data.allowed && data.remaining > 0 && !dialog.current?.open) dialog.current?.showModal();
@@ -115,6 +117,12 @@ export default function MaterialPurchaseCheckout({ material, hasPreview = false,
           const next: Access = await r.json();
           if (ctrl.signal.aborted) return;
           setAccess(next);
+          if (next.status === "paid" && next.bundleOrder === order) {
+            setMessage("支付成功，正在下载资料包。若未开始，请点击「下载资料包 ZIP」。");
+            window.location.assign(zipUrl(order));
+            setOrder(""); setQr("");
+            return;
+          }
           if (next.allowed || ["failed","refunded","closed"].includes(next.status || "")) {
             setOrder(""); setQr(""); setAnnualOrder(false); setAnnualResume(null);
             setMessage(next.allowed ? "支付成功，可以下载文件了。" : "订单未完成，可重新购买。");
@@ -163,7 +171,7 @@ export default function MaterialPurchaseCheckout({ material, hasPreview = false,
         : "/api/payments/materials";
       const r = await fetch(url, {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(annual ? { planCode: "annual" } : { slug, plan: bundleLive ? "bundle" : plan, jsapi })
+        body: JSON.stringify(annual ? { planCode: "annual" } : { slug, plan, count: bundlePreview?.count, jsapi })
       });
       const data = await r.json();
       if (data.needOAuth) {
@@ -271,39 +279,30 @@ export default function MaterialPurchaseCheckout({ material, hasPreview = false,
   }
 
   const button = "mt-4 min-h-11 w-full rounded-xl border border-[#e0cfaa] bg-[#f4ead6] px-4 py-2 text-sm font-semibold text-[#5d4729] hover:bg-[#eee0c4] disabled:opacity-50";
-  const purchasing = guest || (access && !access.allowed && (bundleLive || !access.remaining) && !order);
+  const purchasing = guest || (access && !access.allowed && !access.remaining && !order);
+  const options: [Plan, string, string, string][] = [
+    ["single", "一份", "当前文件", "3.90"],
+    ["pair", "双份", "当前文件＋购后任选一份", "4.90"],
+    bundlePreview
+      ? ["bundle", "资料包", bundlePreview.name + " · 共 " + bundlePreview.count + " 份 · ZIP", bundlePreview.price]
+      : ["annual", "年度会员", "全年会员资料免费下载", "99／年"]
+  ];
+
+  const pendingOption = options.find(item => item[0] === plan);
 
   return (
     <main className="mx-auto max-w-2xl px-4 py-8">
       <Link href="/library/materials" className="text-sm text-neutral-600">返回资料列表</Link>
       <section className="mt-4 rounded-2xl border border-brand-line bg-white p-5">
         {hasPreview ? <MaterialPurchasePreview key={slug} slug={slug} /> : null}
-        {bundlePreview ? <>
-          <div className="mt-7 rounded-xl border border-[#796031] bg-[#fffdf7] px-4 py-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="text-base font-semibold">{bundlePreview.name}</h2>
-              <strong>¥{bundlePreview.price}／套</strong>
-            </div>
-            <p className="mt-1 text-sm text-neutral-600">含当前资料，共 {bundlePreview.count} 份资料</p>
-          </div>
-          {bundleLive ? (
-            purchasing && (guest
-              ? <Link href={login} className={button + " block text-center"}>登录并获取资料包</Link>
-              : <button type="button" className={button} disabled={busy} onClick={() => void purchase()}>{busy ? "正在发起支付…" : "获取资料包"}</button>)
-          ) : (
-            <button type="button" className={button} onClick={() => setMessage("购买流程预览，暂未接入资料包支付。")}>获取资料包</button>
-          )}
-        </> : purchasing ? <>
+        <h1 className="mt-5 text-base font-semibold">{material.title}</h1>
+        {purchasing || (bundlePreview && !bundleLive) ? <>
           <fieldset className="mt-7 grid min-w-0 gap-3">
             <legend className="mb-3 text-base font-semibold">选择获取方式</legend>
-            {([
-              ["single", "单份下载", "当前文件", "3.90"],
-              ["pair", "双份优惠", "当前文件＋购后任选一份", "4.90"],
-              ["annual", "年度会员", "全年会员资料免费下载", "99／年"]
-            ] as const).map(([key, title, detail, amount]) => (
+            {options.map(([key, title, detail, amount]) => (
               <label key={key} className={"relative flex w-full min-w-0 cursor-pointer items-center gap-3 rounded-xl border px-4 py-4 min-h-20" + (plan === key ? "border-[#796031] bg-[#fffdf7]" : "border-brand-line")}>
                 {key === "annual" ? <span className="absolute -top-2.5 right-3 rounded-md border border-[#bfe7cc] bg-[#e8f7ec] px-2 py-0.5 whitespace-nowrap text-[11px] font-semibold leading-4 text-[#25834a]">立省 85%</span> : null}
-                <input type="radio" name="material-plan" className="h-4 w-4 shrink-0 accent-[#796031]" checked={plan === key} onChange={() => setPlan(key)} disabled={busy} />
+                <input type="radio" name="material-plan" className="h-4 w-4 shrink-0 accent-[#796031]" checked={plan === key} onChange={() => setPlan(key)} disabled={busy || Boolean(bundlePreview && !bundleLive)} />
                 <span className="min-w-0 flex-1"><strong className="block text-sm">{title}</strong><small className="text-neutral-600">{detail}</small></span>
                 <strong className="shrink-0">¥{amount}</strong>
               </label>
@@ -316,9 +315,10 @@ export default function MaterialPurchaseCheckout({ material, hasPreview = false,
               ))}
             </ul>
           </div> : null}
-          {guest ? <Link href={login} className={button + " block text-center"}>登录并获取文档</Link> : <button type="button" className={button} disabled={busy} onClick={() => void purchase()}>{busy ? "正在发起支付…" : (plan === "annual" ? "开通年度会员" : "获取文档")}</button>}
+          {bundlePreview && !bundleLive ? <p className="mt-3 text-sm">资料包购买预览</p> : guest ? <Link href={login} className={button + " block text-center"}>登录并获取{plan === "bundle" ? "资料包" : "文档"}</Link> : <button type="button" className={button} disabled={busy} onClick={() => void purchase()}>{busy ? "正在发起支付…" : (plan === "annual" ? "开通年度会员" : plan === "bundle" ? "获取资料包" : "获取文档")}</button>}
         </> : null}
         {!guest && access?.allowed ? <>
+          {access.bundleOrder ? <a className={button + " block text-center"} href={zipUrl(access.bundleOrder)}>下载资料包 ZIP</a> : null}
           {androidWechat ? (
             <button type="button" className={button} disabled={busy || !material.file_url} onClick={() => void prepareBrowserLink()}>{busy ? "正在准备下载…" : "用浏览器下载"}</button>
           ) : <button type="button" className={button} disabled={busy} onClick={() => void download()}>下载文件</button>}
@@ -341,6 +341,7 @@ export default function MaterialPurchaseCheckout({ material, hasPreview = false,
           <button type="button" className={button} disabled={busy} onClick={() => dialog.current?.showModal()}>使用 1 次免费下载</button>
         ) : null}
         {!guest && order ? <div className="mt-4 text-center">
+          {!annualOrder ? <p className="text-sm">{pendingOption?.[1]} · ¥{pendingOption?.[3]}</p> : null}
           {qr ? <>
             {/* eslint-disable-next-line @next/next/no-img-element -- Dynamic payment QR code */}
             <img src={qr} width="224" height="224" alt="微信支付二维码" className="mx-auto" />
@@ -350,7 +351,7 @@ export default function MaterialPurchaseCheckout({ material, hasPreview = false,
           {(annualOrder ? annualResume : access?.resume) ? <button type="button" disabled={busy} className="min-h-11 px-3 text-sm underline" onClick={() => void manageOrder(false)}>继续微信支付</button> : null}
           {!annualOrder ? <button type="button" disabled={busy} className="min-h-11 px-3 text-sm underline" onClick={() => void manageOrder(true)}>取消订单</button> : null}
         </div> : null}
-        {!bundlePreview && !guest && !access && !message ? <p className="mt-4 text-sm text-neutral-600">正在核验下载权益…</p> : null}
+        {(!bundlePreview || bundleLive) && !guest && !access && !message ? <p className="mt-4 text-sm text-neutral-600">正在核验下载权益…</p> : null}
         {message ? <p className="mt-3 text-sm text-neutral-700" role="status">{message}</p> : null}
 
         <dialog ref={dialog} className="m-auto w-[calc(100%-2rem)] max-w-sm rounded-xl p-5 backdrop:bg-black/50" aria-labelledby="material-redeem-title">

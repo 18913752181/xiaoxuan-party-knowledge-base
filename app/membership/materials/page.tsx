@@ -10,7 +10,7 @@ export const dynamic = "force-dynamic";
 export default async function MaterialPurchasePage({ searchParams }: { searchParams: { slug?: string } }) {
   const slug = searchParams.slug;
   if (typeof slug !== "string" || !slug || slug.length > 255) notFound();
-  const bundle = getMaterialBundle(slug);
+  const bundle = await getMaterialBundle(slug);
   const bundlePreview = bundle && { name: bundle.name, price: (bundle.amountTotal / 100).toFixed(2),
     count: bundle.live ? (await availableBundleSlugs(bundle)).length : bundle.materials.length, live: bundle.live };
   const sample = bundle?.materials.find(entry => entry.slug === slug);
