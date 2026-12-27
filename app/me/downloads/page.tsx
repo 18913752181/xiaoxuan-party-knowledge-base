@@ -1,34 +1,45 @@
 "use client";
 
+import LoadingCat from "@/components/LoadingCat";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useAuth } from "@/contexts/AuthContext";
 import { listRecordedDownloads, listServerDownloads, type RecordedDownload } from "@/lib/download-file";
 
 export default function DownloadsPage() {
-  const { profile } = useAuth();
-  const [records, setRecords] = useState<RecordedDownload[]>([]);
+  const { profile, loading } = useAuth();
+  const userId = profile?.id;
+  const [result, setResult] = useState<{ userId: string; records: RecordedDownload[]; failed: boolean } | null>(null);
 
   useEffect(() => {
-    let cancelled = false;
-    const local = profile?.id ? listRecordedDownloads(profile.id) : [];
-    listServerDownloads().then((server) => {
-      if (cancelled) return;
-      if (server.length === 0) {
-        setRecords(local);
-        return;
-      }
-      // 合并浏览器里遗留的本地记录，去重后按时间倒序。
-      const seen = new Set(server.map((item) => item.article_slug));
-      const merged = [...server, ...local.filter((item) => !seen.has(item.article_slug))];
-      merged.sort((a, b) => b.downloaded_at.localeCompare(a.downloaded_at));
-      setRecords(merged);
+    if (loading || !userId) return;
+    const controller = new AbortController();
+    const local = listRecordedDownloads(userId);
+    listServerDownloads(controller.signal).then((server) => {
+      if (controller.signal.aborted) return;
+      const seen = new Set(server.map(item => item.article_slug));
+      const records = [...server, ...local.filter(item => !seen.has(item.article_slug))];
+      records.sort((a, b) => b.downloaded_at.localeCompare(a.downloaded_at));
+      setResult({ userId, records, failed: false });
+    }).catch(() => {
+      if (!controller.signal.aborted) setResult({ userId, records: local, failed: true });
     });
-    return () => {
-      cancelled = true;
-    };
-  }, [profile?.id]);
+    return () => controller.abort();
+  }, [loading, userId]);
 
+  if (loading || (userId && result?.userId !== userId)) {
+    return (
+      <section className="flex min-h-[55vh] items-center justify-center">
+        <LoadingCat message="正在读取下载记录…" />
+      </section>
+    );
+  }
+
+  if (!userId || !result) {
+    return <div className="py-12 text-center"><Link href="/login?redirect=/me/downloads">登录后查看下载记录</Link></div>;
+  }
+
+  const { records, failed } = result;
   return (
     <section className="mx-auto max-w-5xl px-5 py-12 lg:px-8">
       <div className="flex items-center gap-2.5">
@@ -51,7 +62,12 @@ export default function DownloadsPage() {
             </Link>
           </div>
         ))}
-        {records.length === 0 ? <p className="p-8 text-neutral-500">还没有下载记录。</p> : null}
+        {failed ? (
+          <p role="alert" className="p-5 text-sm text-neutral-600">
+            下载记录暂时无法完整读取。<button className="underline" onClick={() => window.location.reload()}>重新加载</button>
+          </p>
+        ) : null}
+        {!failed && records.length === 0 ? <p className="p-8 text-neutral-500">还没有下载记录。</p> : null}
       </div>
     </section>
   );

@@ -1,3 +1,4 @@
+import { topMonthlyTopics } from "@/lib/monthly-downloads";
 import type { Metadata } from "next";
 import { ResourceLibrary } from "@/components/ResourceLibrary";
 import { contentUnitToMaterialSummary, listContentUnits } from "@/lib/content-units";
@@ -19,7 +20,8 @@ export const metadata: Metadata = {
 };
 
 export default async function LibraryPage() {
-  const materials = (await listContentUnits()).map(contentUnitToMaterialSummary);
+  const units = await listContentUnits();
+  const materials = units.map(contentUnitToMaterialSummary);
   const now = Date.now();
   const chinaOffset = 8 * 60 * 60 * 1000;
   const chinaMonday = new Date(now + chinaOffset);
@@ -30,5 +32,6 @@ export default async function LibraryPage() {
     const updated = Date.parse(/^\d{4}-\d{2}-\d{2}$/.test(updated_at) ? updated_at + "T00:00:00+08:00" : updated_at);
     return updated >= weekStart && updated <= now;
   }).length;
-  return <ResourceLibrary initialMaterials={materials} weeklyUpdateCount={weeklyUpdateCount} />;
+  const frequentTopics = await topMonthlyTopics(units, new Date(now));
+  return <ResourceLibrary frequentTopics={frequentTopics} initialMaterials={materials} weeklyUpdateCount={weeklyUpdateCount} />;
 }

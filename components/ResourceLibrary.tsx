@@ -14,7 +14,6 @@ import SupportCard, { shouldShowSupportCard } from "@/components/SupportCard";
 import { openLoginModal } from "@/components/LoginModal";
 
 const topicAllOption = "全部专题";
-const preferredTopics = ["发展党员", "主题党日", "换届选举", "三会一课", "组织生活会", "支部建设"];
 const libraryPageSize = 12;
 type SortMode = "updated" | "popular";
 
@@ -25,12 +24,14 @@ export function ResourceLibrary({
   initialKeyword = "",
   initialTopic = "",
   libraryOnly = false,
+  frequentTopics = [],
   weeklyUpdateCount = 0
 }: {
   initialMaterials: Material[];
   initialKeyword?: string;
   initialTopic?: string;
   libraryOnly?: boolean;
+  frequentTopics?: string[];
   weeklyUpdateCount?: number;
 }) {
   const router = useRouter();
@@ -105,18 +106,6 @@ export function ResourceLibrary({
     });
     return counts;
   }, [materials]);
-
-  const frequentTopics = useMemo(() => {
-    const eligible = Array.from(topicCounts.entries());
-    return eligible
-      .sort(([a, countA], [b, countB]) => {
-        const priorityA = preferredTopics.indexOf(a);
-        const priorityB = preferredTopics.indexOf(b);
-        if (priorityA >= 0 || priorityB >= 0) return (priorityA < 0 ? 99 : priorityA) - (priorityB < 0 ? 99 : priorityB);
-        return countB - countA;
-      })
-      .slice(0, 11);
-  }, [topicCounts]);
 
   const filteredMaterials = useMemo(() => {
     const query = submittedKeyword.trim().toLowerCase();
@@ -387,11 +376,11 @@ export function ResourceLibrary({
       ) : null}
 
       {showSearchMode ? null : <div className="mx-auto max-w-6xl space-y-11 px-5 py-9 lg:px-8 lg:py-12">
-        {!libraryOnly && frequentTopics.length ? (
+        {!libraryOnly ? (
           <section>
             <SectionHeader title="高频工作" />
-            <div className="mt-4 grid grid-cols-4 gap-2 sm:gap-2.5 lg:grid-cols-6">
-              {frequentTopics.map(([name]) => (
+            <div className="mt-4 grid grid-cols-3 gap-2 sm:grid-cols-6 sm:gap-2.5">
+              {frequentTopics.map((name) => (
                 <button
                   key={name}
                   type="button"
@@ -403,9 +392,9 @@ export function ResourceLibrary({
               ))}
               <Link
                 href="/library/materials"
-                className="group inline-flex min-h-11 items-center justify-center rounded-xl border border-brand-line bg-white px-1.5 py-2 text-center transition-colors hover:bg-[#fff8f8] sm:px-3"
+                className="inline-flex min-h-11 items-center justify-center gap-1 rounded-xl bg-[#263c36] px-1.5 py-2 text-center text-sm font-semibold text-white transition-colors hover:bg-[#38574f] sm:px-3"
               >
-                <span className="text-sm font-medium text-brand-ink transition-colors duration-150 group-hover:text-brand-red">全部专题</span>
+                全部专题 <span aria-hidden="true">›</span>
               </Link>
             </div>
           </section>

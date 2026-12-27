@@ -2,6 +2,7 @@ import path from "path";
 import { mkdir, readFile, readdir, rename, rm, stat, writeFile } from "fs/promises";
 import { randomUUID } from "crypto";
 import { existsSync } from "fs";
+import { beijingMonthRange } from "@/lib/beijing-month";
 import type { Material } from "@/lib/types";
 
 export const knowledgeCategories = ["发展党员", "换届选举", "三会一课", "组织生活会", "第一议题", "中心组学习", "支部建设", "主题党日", "党课课件"];
@@ -93,6 +94,7 @@ export type ContentUnitMeta = {
   updatedAt: string;
   createdAt: string;
   downloadCount: number;
+  monthlyDownloads?: { start: string; count: number };
   favoriteCount: number;
   fileType: string;
   tags: string[];
@@ -311,6 +313,7 @@ const normalizeMeta = (meta: Partial<ContentUnitMeta>, dir: string): ContentUnit
     updatedAt: meta.updatedAt || originalDate,
     createdAt: meta.createdAt || meta.updatedAt || originalDate,
     downloadCount: Number(meta.downloadCount || 0),
+    monthlyDownloads: meta.monthlyDownloads,
     favoriteCount: Number(meta.favoriteCount || 0),
     fileType: meta.fileType || "知识单元",
     tags: Array.isArray(meta.tags) ? meta.tags : [],
@@ -704,6 +707,16 @@ export async function updateContentUnitCounter(slug: string, type: "download" | 
     const key = type === "download" || type === "downloadCount" ? "downloadCount" : "favoriteCount";
     const nextValue = Math.max(0, Number(current[key] || 0) + delta);
     const meta = { ...current, [key]: nextValue };
+    if (key === "downloadCount") {
+      const { start, end } = beijingMonthRange();
+      const previous = current.monthlyDownloads;
+      let count = previous?.start === start ? previous.count : 0;
+      if (!previous) {
+        const { previousDownloads } = await import("@/lib/monthly-downloads");
+        count = (await previousDownloads(start, end, slug)).get(slug) ?? 0;
+      }
+      meta.monthlyDownloads = { start, count: Math.max(0, count + delta) };
+    }
     await writeJson(path.join(dir, "meta.json"), meta);
     invalidateContentIndex();
     return meta;

@@ -66,7 +66,6 @@ export default function MePage() {
       <div className="mt-5 overflow-hidden rounded-[2rem] border border-[#ebe5dc] bg-white shadow-sm">
         <MenuItem href="/me/downloads" title="下载的文档" desc="查看下载过的模板和资料" />
         <MenuItem href="/me/favorites" title="收藏的文档" desc="查看收藏的常用资料" />
-        <MenuItem href="/library" title="最近浏览" desc="继续查找资料和工作流程" />
         <MenuItem href="/user" title="账号设置" desc="查看登录邮箱和账号状态" />
         {profile.is_admin ? <MenuItem href="/admin" title="管理后台" desc="录入和编辑资料" /> : null}
       </div>

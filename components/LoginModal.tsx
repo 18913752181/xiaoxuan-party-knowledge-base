@@ -1,5 +1,6 @@
 "use client";
 
+import LoadingCat from "@/components/LoadingCat";
 import { Suspense, useEffect, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import LoginForm from "@/app/login/LoginForm";
@@ -86,7 +87,7 @@ export default function LoginModal() {
         >
           ×
         </button>
-        <Suspense fallback={<div className="rounded-2xl bg-white px-6 py-24 text-center text-sm text-neutral-500 shadow-2xl">正在准备登录…</div>}>
+        <Suspense fallback={<div className="rounded-2xl bg-white px-6 py-12 shadow-2xl"><LoadingCat message="正在准备登录…" /></div>}>
           <LoginForm key={instance} modal redirectTo={returnAfterLogin} onSuccess={complete} />
         </Suspense>
       </div>

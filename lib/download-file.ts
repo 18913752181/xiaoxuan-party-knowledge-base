@@ -43,27 +43,18 @@ export function listRecordedDownloads(userId: string) {
   }
 }
 
-export async function listServerDownloads(): Promise<RecordedDownload[]> {
-  try {
-    const response = await fetch("/api/downloads", { cache: "no-store" });
-    if (!response.ok) return [];
-    const data = await response.json();
-    return ((data.rows || []) as Array<{
-      article_slug: string;
-      title: string;
-      category: string;
-      file_type: string;
-      created_at: string;
-    }>).map((row) => ({
-      article_slug: row.article_slug,
-      title: row.title,
-      category: row.category,
-      file_type: row.file_type,
-      downloaded_at: row.created_at
-    }));
-  } catch {
-    return [];
-  }
+export async function listServerDownloads(signal?: AbortSignal): Promise<RecordedDownload[]> {
+  const response = await fetch("/api/downloads", { cache: "no-store", signal });
+  if (!response.ok) throw new Error("下载记录读取失败");
+  const data = await response.json();
+  if (!Array.isArray(data.rows)) throw new Error("下载记录格式异常");
+  return data.rows.map((row: Omit<RecordedDownload, "downloaded_at"> & { created_at: string }) => ({
+    article_slug: row.article_slug,
+    title: row.title,
+    category: row.category,
+    file_type: row.file_type,
+    downloaded_at: row.created_at
+  }));
 }
 
 function rememberDownloadLocally(userId: string, material: Material) {

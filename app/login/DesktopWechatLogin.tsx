@@ -1,5 +1,6 @@
 "use client";
 
+import LoadingCat from "@/components/LoadingCat";
 import Image from "next/image";
 import { useEffect, useState } from "react";
 
@@ -116,9 +117,10 @@ export default function DesktopWechatLogin({ returnTo, disabled, agreementAccept
     };
   }, [challenge, onSuccess]);
 
+  if (status === "approved" || status === "claiming") return <LoadingCat message="已确认，正在登录…" />;
+
   const ended = ["expired", "cancelled", "failed"].includes(status);
   const label = status === "scanned" ? "已扫码，请在手机上确认登录" :
-    status === "approved" || status === "claiming" ? "已确认，正在登录…" :
       status === "expired" ? "二维码已过期，请刷新" :
         status === "cancelled" ? "手机已取消登录" :
           status === "failed" ? "微信登录失败，请重新扫码" : "使用手机微信扫一扫";
@@ -132,10 +134,10 @@ export default function DesktopWechatLogin({ returnTo, disabled, agreementAccept
           <p className="mt-3 text-sm font-medium text-[#17633c]">{label}</p>
           {!ended ? <p className="mt-2 text-sm text-neutral-600">配对码 <strong className="ml-1 tracking-[0.14em] text-[#17633c]">{challenge.checkCode}</strong><span className="mt-1 block text-xs leading-5">请在微信内核对配对码并确认</span></p> : null}
           <div className="mt-3 flex items-center justify-center gap-5">
-            <button type="button" onClick={start} disabled={disabled || starting || status === "claiming"} className="min-h-11 cursor-pointer px-2 text-sm font-medium text-[#17633c] underline decoration-[#17633c]/30 underline-offset-4 hover:decoration-[#17633c] disabled:cursor-not-allowed disabled:opacity-50">
+            <button type="button" onClick={start} disabled={disabled || starting} className="min-h-11 cursor-pointer px-2 text-sm font-medium text-[#17633c] underline decoration-[#17633c]/30 underline-offset-4 hover:decoration-[#17633c] disabled:cursor-not-allowed disabled:opacity-50">
               {starting ? "正在刷新…" : "刷新二维码"}
             </button>
-            <button type="button" onClick={cancel} disabled={status === "claiming"} className="min-h-11 cursor-pointer px-2 text-sm text-neutral-500 hover:text-neutral-700 disabled:opacity-40">取消扫码</button>
+            <button type="button" onClick={cancel} className="min-h-11 cursor-pointer px-2 text-sm text-neutral-500 hover:text-neutral-700 disabled:opacity-40">取消扫码</button>
           </div>
         </div>
       ) : (

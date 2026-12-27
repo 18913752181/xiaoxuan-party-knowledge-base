@@ -1,6 +1,7 @@
 "use client";
 
 import { FormEvent, useEffect, useRef, useState } from "react";
+import LoadingCat from "@/components/LoadingCat";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import DesktopWechatLogin from "./DesktopWechatLogin";
@@ -12,46 +13,10 @@ function safeRedirectPath(value: string | null) {
   return value.startsWith("/") && !value.startsWith("//") ? value : "";
 }
 
-// 跳转微信授权前的全屏缓冲页：白底 + 卡通小人跑步动画，避免“点了没反应”的错觉。
 function WechatRedirectOverlay() {
   return (
-    <div className="fixed inset-0 z-[100] flex flex-col items-center justify-center bg-white" role="status" aria-live="polite">
-      <style>{`
-        @keyframes xx-run-swing { 0%, 100% { transform: rotate(36deg); } 50% { transform: rotate(-36deg); } }
-        @keyframes xx-run-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-5px); } }
-        @keyframes xx-run-shadow { 0%, 100% { transform: scaleX(1); opacity: 0.14; } 50% { transform: scaleX(0.82); opacity: 0.08; } }
-        @keyframes xx-run-dots { 0% { opacity: 0.2; } 50% { opacity: 1; } 100% { opacity: 0.2; } }
-      `}</style>
-      <svg viewBox="0 0 120 120" className="h-32 w-32" aria-hidden="true">
-        <ellipse cx="60" cy="106" rx="26" ry="5" fill="#07c160" style={{ transformOrigin: "60px 106px", animation: "xx-run-shadow 0.5s ease-in-out infinite" }} />
-        <g style={{ animation: "xx-run-bob 0.5s ease-in-out infinite" }}>
-          <g style={{ transformOrigin: "60px 74px", animation: "xx-run-swing 0.5s ease-in-out infinite" }}>
-            <rect x="56" y="72" width="8" height="28" rx="4" fill="#0a8f4c" />
-          </g>
-          <g style={{ transformOrigin: "60px 74px", animation: "xx-run-swing 0.5s ease-in-out infinite reverse" }}>
-            <rect x="56" y="72" width="8" height="28" rx="4" fill="#07c160" />
-          </g>
-          <rect x="46" y="48" width="28" height="30" rx="13" fill="#07c160" />
-          <g style={{ transformOrigin: "60px 56px", animation: "xx-run-swing 0.5s ease-in-out infinite reverse" }}>
-            <rect x="41" y="52" width="7" height="20" rx="3.5" fill="#0a8f4c" />
-          </g>
-          <g style={{ transformOrigin: "60px 56px", animation: "xx-run-swing 0.5s ease-in-out infinite" }}>
-            <rect x="72" y="52" width="7" height="20" rx="3.5" fill="#07c160" />
-          </g>
-          <circle cx="60" cy="32" r="15" fill="#ffe0c2" />
-          <path d="M45 30a15 15 0 0 1 30 0z" fill="#07c160" />
-          <circle cx="54" cy="31" r="1.8" fill="#3b2f2f" />
-          <circle cx="66" cy="31" r="1.8" fill="#3b2f2f" />
-          <path d="M55 37q5 4 10 0" stroke="#3b2f2f" strokeWidth="1.8" fill="none" strokeLinecap="round" />
-          <circle cx="50" cy="35" r="2.4" fill="#ffb3a7" opacity="0.7" />
-          <circle cx="70" cy="35" r="2.4" fill="#ffb3a7" opacity="0.7" />
-        </g>
-      </svg>
-      <p className="mt-6 text-base font-medium text-brand-ink">正在前往微信授权</p>
-      <p className="mt-2 text-sm text-neutral-500">
-        马上就好，请稍候
-        <span style={{ animation: "xx-run-dots 1.2s ease-in-out infinite" }}>…</span>
-      </p>
+    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-white">
+      <LoadingCat message="正在前往微信授权…" />
     </div>
   );
 }
@@ -289,7 +254,6 @@ export default function LoginForm({ modal = false, redirectTo = "", onSuccess }:
       params.set("name", "1");
       params.set("avatar", "1");
     }
-    // 先展示缓冲页再跳转，跳转期间页面停留在跑步动画，而不是“点了没反应”。
     setWechatRedirecting(true);
     window.setTimeout(() => {
       window.location.href = `/api/auth/wechat?${params}`;
@@ -325,7 +289,7 @@ export default function LoginForm({ modal = false, redirectTo = "", onSuccess }:
           </div>
 
           <div className="mt-5">
-            {!environmentReady ? <p className="py-20 text-center text-sm text-neutral-500">正在准备登录方式…</p> : null}
+            {!environmentReady ? <div className="py-12"><LoadingCat message="正在准备登录方式…" /></div> : null}
 
             {environmentReady && method === "wechat" && wechatMode === "qr" ? (
               <div>
