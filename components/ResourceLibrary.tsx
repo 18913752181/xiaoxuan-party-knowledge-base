@@ -9,6 +9,7 @@ import { formatDisplayDay } from "@/lib/format-date";
 import type { Material } from "@/lib/types";
 import { FileTypeIcon } from "@/components/FileTypeIcon";
 import { DimmoCompanion } from "@/components/DimmoCompanion";
+import { useAuth } from "@/contexts/AuthContext";
 import { useMaterialAccess } from "@/components/useMaterialAccess";
 import SupportCard, { shouldShowSupportCard } from "@/components/SupportCard";
 import { openLoginModal } from "@/components/LoginModal";
@@ -35,6 +36,7 @@ export function ResourceLibrary({
   weeklyUpdateCount?: number;
 }) {
   const router = useRouter();
+  const { profile, loading } = useAuth();
   const accessResult = useMaterialAccess(libraryOnly);
   const canBatchDownload = accessResult?.access?.canDownload === true;
   const [materials, setMaterials] = useState<Material[]>(initialMaterials);
@@ -290,10 +292,24 @@ export function ResourceLibrary({
 
   function requestBatchDownload() {
     if (!selectedSlugs.length || isBatchDownloading) return;
+    if (loading || (profile && !accessResult)) {
+      setMessage("正在核验下载权限，请稍候再试。");
+      return;
+    }
+    if (!profile) {
+      openLoginModal();
+      return;
+    }
+    if (accessResult?.error) return;
+    if (!canBatchDownload) {
+      setShowMembershipNotice(true);
+      return;
+    }
     if (selectedSlugs.length > 50) {
       setMessage("每次最多可打包 50 份资料，请分批下载。");
       return;
     }
+    setMessage("");
     setIsBatchDownloadNoticeOpen(true);
   }
 
@@ -430,7 +446,7 @@ export function ResourceLibrary({
             </div>
           ) : null}
 
-          {libraryOnly && canBatchDownload && downloadableVisibleMaterials.length ? (
+          {libraryOnly && !showMembershipNotice && downloadableVisibleMaterials.length ? (
             <div className="mt-4 flex flex-col gap-3 rounded-2xl border border-brand-line bg-[#fafbfc] px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
               <div className="flex flex-wrap items-center gap-3 text-sm">
                 <button type="button" onClick={toggleVisibleSelection} className="min-h-10 rounded-xl border border-[#dfe3e7] bg-white px-3.5 font-medium text-neutral-700 transition-[border-color,background-color,transform] duration-150 hover:border-[#cbd2d9] hover:bg-[#f8f9fa] active:scale-[0.98]">
@@ -511,7 +527,7 @@ export function ResourceLibrary({
               return (
                 <article key={material.id} className={`grid gap-4 p-5 transition-colors duration-150 md:grid-cols-[minmax(0,1fr)_150px] md:items-center ${isSelected ? "bg-[#fff4f5]" : "hover:bg-[#fafbfc]"}`}>
                   <div className="flex min-w-0 items-start gap-4">
-                    {libraryOnly && canBatchDownload ? (
+                    {libraryOnly ? (
                       <label className={`mt-3 flex h-5 w-5 shrink-0 items-center justify-center ${material.file_url ? "cursor-pointer" : "cursor-not-allowed opacity-35"}`}>
                         <input type="checkbox" checked={isSelected} disabled={!material.file_url} onChange={() => toggleSelection(material)} aria-label={`选择${displayMaterialTitle(material.title)}`} className="h-4 w-4 rounded border-[#c7cdd3] accent-[#a63e47] focus:ring-2 focus:ring-[#f5d8db]" />
                       </label>
