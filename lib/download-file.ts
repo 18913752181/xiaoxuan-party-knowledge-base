@@ -135,7 +135,7 @@ async function responseError(response: Response): Promise<DownloadResult> {
   return { ok: false, error, membershipRequired: ["ANNUAL_MEMBERSHIP_REQUIRED", "MEMBERSHIP_REQUIRED", "MATERIAL_QUOTA_EXCEEDED", "BATCH_MEMBERSHIP_REQUIRED"].includes(code) };
 }
 
-export async function downloadAuthenticatedUrl(url: string, fallbackFileName: string, redeem = false): Promise<DownloadResult> {
+export async function downloadAuthenticatedUrl(url: string, fallbackFileName: string, redeem = false, expectedZipCount?: number): Promise<DownloadResult> {
   const response = await fetch(url, {
     credentials: "same-origin",
     ...(redeem ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ redeem: true }) } : {})
@@ -145,6 +145,10 @@ export async function downloadAuthenticatedUrl(url: string, fallbackFileName: st
     return responseError(response);
   }
 
+  if (expectedZipCount !== undefined && (response.headers.get("content-type") !== "application/zip" ||
+      Number(response.headers.get("X-Material-Count")) !== expectedZipCount)) {
+    return { ok: false, error: "资料包内容已变化，请刷新页面后重新下载。" };
+  }
   const blob = await response.blob();
   const objectUrl = URL.createObjectURL(blob);
   const link = document.createElement("a");
@@ -165,14 +169,6 @@ export async function downloadMaterialFile(material: Material, redeem = false): 
   catch { result = { ok: false, error: "网络异常，请稍后重试。" }; }
   if (result.ok) await rememberDownload(material);
   return result;
-}
-
-export async function unlockMaterialForDownload(url: string): Promise<DownloadResult> {
-  const response = await fetch(url, {
-    method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ redeem: true, unlockOnly: true })
-  });
-  return response.ok ? { ok: true } : responseError(response);
 }
 
 export async function downloadMaterialsAsZip(materials: Material[]): Promise<BatchDownloadResult> {

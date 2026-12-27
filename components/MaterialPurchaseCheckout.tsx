@@ -3,14 +3,20 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { downloadMaterialFile, isAndroidWechat, unlockMaterialForDownload } from "@/lib/download-file";
+import { downloadAuthenticatedUrl, downloadMaterialFile } from "@/lib/download-file";
 import type { Material } from "@/lib/types";
 import MaterialPurchasePreview from "@/components/MaterialPurchasePreview";
 
-type Access = { bundleOrder?: string; pendingPlan?: Plan; allowed: boolean; remaining: number; status: string | null; jsapi: boolean; pendingOrder: string | null; codeUrl: string | null; resume: Record<string, string> | null };
+type Access = { memberDownload?: boolean; bundleCount?: number; bundleOrder?: string; pendingPlan?: Plan; allowed: boolean; remaining: number; status: string | null; jsapi: boolean; pendingOrder: string | null; codeUrl: string | null; resume: Record<string, string> | null };
 type Plan = "bundle" | "single" | "pair" | "annual";
 type BundlePreview = { name: string; price: string; count: number; live: boolean };
-const zipUrl = (order: string) => "/api/content-units/batch-download?order=" + encodeURIComponent(order);
+async function downloadBundle(order: string | undefined, slug: string, count: number) {
+  const query = order ? new URLSearchParams({ order }) : new URLSearchParams({ slug });
+  const result = await downloadAuthenticatedUrl(
+    "/api/content-units/batch-download?" + query, "资料包.zip", false, count
+  );
+  return result.ok ? "已发起资料包下载，共 " + count + " 份。" : result.error || "下载失败，请重试。";
+}
 const qrUrl = (codeUrl: string) => "/api/payments/wechat/qrcode?url=" + encodeURIComponent(codeUrl);
 
 async function invokeWechat(params: Record<string, string>): Promise<"ok" | "cancelled"> {
@@ -40,10 +46,6 @@ export default function MaterialPurchaseCheckout({ material, hasPreview = false,
 
   const [guest, setGuest] = useState(false);
   const [message, setMessage] = useState("");
-  const [androidWechat, setAndroidWechat] = useState(false);
-  const [inWechat, setInWechat] = useState(false);
-  const [browserLink, setBrowserLink] = useState("");
-  const [showCopyField, setShowCopyField] = useState(false);
   const [busy, setBusy] = useState(false);
   const [order, setOrder] = useState("");
   const [annualOrder, setAnnualOrder] = useState(false);
@@ -56,11 +58,6 @@ export default function MaterialPurchaseCheckout({ material, hasPreview = false,
   useEffect(() => {
     if (bundlePreview && !bundleLive) return;
     const ctrl = new AbortController();
-    const wechat = /MicroMessenger/i.test(navigator.userAgent);
-    setInWechat(wechat);
-    setAndroidWechat(isAndroidWechat());
-    setBrowserLink("");
-    setShowCopyField(false);
     const params = new URLSearchParams(location.search);
     const requestedPlan = params.get("plan");
     if (requestedPlan === "single" || requestedPlan === "pair") setPlan(requestedPlan);
@@ -123,8 +120,15 @@ export default function MaterialPurchaseCheckout({ material, hasPreview = false,
           setAccess(next);
           if (next.status === "paid" && next.bundleOrder === order) {
             setMessage("支付成功，正在下载资料包。若未开始，请点击「下载资料包 ZIP」。");
-            window.location.assign(zipUrl(order));
             setOrder(""); setQr("");
+            setBusy(true);
+            try {
+              setMessage(await downloadBundle(order, slug, next.bundleCount ?? 0));
+            } catch {
+              setMessage("资料包下载失败，请重新下载。");
+            } finally {
+              setBusy(false);
+            }
             return;
           }
           if (next.allowed || ["failed","refunded","closed"].includes(next.status || "")) {
@@ -139,7 +143,7 @@ export default function MaterialPurchaseCheckout({ material, hasPreview = false,
     }
     void poll();
     return () => { ctrl.abort(); clearTimeout(timer); };
-  }, [order, annualOrder, endpoint, access?.allowed, pollNonce]);
+  }, [order, annualOrder, endpoint, access?.allowed, pollNonce, slug]);
 
   async function cancelAfterWechat(outTradeNo: string, annual: boolean, resume: Record<string, string> | null) {
     setOrder(""); setQr(""); setAnnualOrder(false); setAnnualResume(null); setMessage("");
@@ -227,10 +231,8 @@ export default function MaterialPurchaseCheckout({ material, hasPreview = false,
     inFlight.current = true;
     setBusy(true); setMessage("");
     try {
-      const url = material.file_url;
-      const unlockOnly = redeem && androidWechat && url;
-      const result = unlockOnly ? await unlockMaterialForDownload(url) : await downloadMaterialFile(material, redeem);
-      setMessage(result.ok ? (unlockOnly ? "已解锁，点击「用浏览器下载」继续。" : "已发起下载，请查看浏览器的下载提示。") : result.error || "下载失败，请重试。");
+      const result = await downloadMaterialFile(material, redeem);
+      setMessage(result.ok ? "已发起下载，请查看下载提示。" : result.error || "下载失败，请重试。");
       if (result.needsLogin) setGuest(true);
       if (redeem) {
         const check = await fetch(endpoint, { cache: "no-store" });
@@ -240,45 +242,20 @@ export default function MaterialPurchaseCheckout({ material, hasPreview = false,
     finally { inFlight.current = false; setBusy(false); }
   }
 
-  async function prepareBrowserLink() {
-    if (!material.file_url || inFlight.current) return;
+  const bundleCount = access?.bundleOrder ? access.bundleCount : access?.memberDownload && bundleLive ? bundlePreview?.count : 0;
+
+  async function downloadZip() {
+    if (!bundleCount || inFlight.current) return;
     inFlight.current = true;
     setBusy(true);
-    setBrowserLink("");
-    setShowCopyField(false);
-    setMessage("");
+    setMessage("正在准备资料包…");
     try {
-      const response = await fetch(material.file_url, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ browserLink: true })
-      });
-      const data = await response.json();
-      if (response.status === 401) setGuest(true);
-      if (!response.ok) throw Error(data.error || "暂时无法生成下载链接。");
-      const url = new URL(material.file_url, location.origin);
-      url.searchParams.set("ticket", data.ticket);
-      url.searchParams.set("handoff", "1");
-      if (androidWechat) {
-        location.assign(url.href);
-        return;
-      }
-      setBrowserLink(url.href);
-    } catch (error) {
-      setMessage(error instanceof Error ? error.message : "暂时无法生成下载链接。");
+      setMessage(await downloadBundle(access?.bundleOrder, slug, bundleCount));
+    } catch {
+      setMessage("资料包下载失败，请重新下载。");
     } finally {
       inFlight.current = false;
       setBusy(false);
-    }
-  }
-
-  async function copyBrowserLink() {
-    try {
-      await navigator.clipboard.writeText(browserLink);
-      setMessage("已复制，请粘贴到手机浏览器打开。");
-    } catch {
-      setShowCopyField(true);
-      setMessage("请长按复制链接，再到手机浏览器打开。");
     }
   }
 
@@ -322,23 +299,15 @@ export default function MaterialPurchaseCheckout({ material, hasPreview = false,
           {bundlePreview && !bundleLive ? <p className="mt-3 text-sm">资料包购买预览</p> : guest ? <Link href={login} className={button + " block text-center"}>登录并获取{plan === "bundle" ? "资料包" : "文档"}</Link> : <button type="button" className={button} disabled={busy} onClick={() => void purchase()}>{busy ? "正在发起支付…" : (plan === "annual" ? "开通年度会员" : plan === "bundle" ? "获取资料包" : "获取文档")}</button>}
         </> : null}
         {!guest && access?.allowed ? <>
-          {access.bundleOrder ? <a className={button + " block text-center"} href={zipUrl(access.bundleOrder)}>下载资料包 ZIP</a> : null}
-          {androidWechat ? (
-            <button type="button" className={button} disabled={busy || !material.file_url} onClick={() => void prepareBrowserLink()}>{busy ? "正在准备下载…" : "用浏览器下载"}</button>
-          ) : <button type="button" className={button} disabled={busy} onClick={() => void download()}>下载文件</button>}
-          {inWechat && !androidWechat && material.file_url ? <div className="mt-2">
-            <button type="button" className="min-h-11 w-full rounded-xl border border-brand-line px-4 text-sm font-semibold text-brand-ink disabled:opacity-50" disabled={busy} onClick={() => void prepareBrowserLink()}>
-              {browserLink ? "重新生成下载链接" : "用浏览器下载"}
+          {bundleCount ? (
+            <button type="button" className={button} disabled={busy} onClick={() => void downloadZip()}>
+              {busy ? "正在准备下载…" : "下载资料包 ZIP（" + bundleCount + " 份）"}
             </button>
-            {browserLink ? <>
-              <p className="mt-3 text-sm text-neutral-600">链接 5 分钟内有效，请在浏览器打开后下载。</p>
-              <div className="flex flex-wrap gap-x-4 text-sm underline">
-                <a href={browserLink} rel="noreferrer" className="inline-flex min-h-11 items-center">打开下载链接</a>
-                <button type="button" className="min-h-11 underline" onClick={() => void copyBrowserLink()}>复制链接</button>
-              </div>
-              {showCopyField ? <input type="text" readOnly aria-label="下载链接" value={browserLink} onFocus={(event) => event.currentTarget.select()} className="w-full rounded-lg border border-brand-line p-2 text-sm" /> : null}
-            </> : null}
-          </div> : null}
+          ) : null}
+          <button type="button" className={bundleCount ? "mt-2 min-h-11 w-full text-sm text-neutral-600 underline" : button}
+            disabled={busy} onClick={() => void download()}>
+            {bundleCount ? "仅下载当前文件" : "下载文件"}
+          </button>
           {access.remaining > 0 ? <Link href="/library/materials" className="mt-3 block text-sm text-neutral-600">剩余 {access.remaining} 次免费下载机会 · 去选资料</Link> : null}
         </> : null}
         {!guest && access && !access.allowed && !order && access.remaining > 0 ? (

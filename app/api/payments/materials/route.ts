@@ -62,12 +62,14 @@ export async function GET(request: Request) {
     const resume = pending?.pay_data?.prepayId && openid && pending.pay_data.openid === openid
       ? signJsapiPayParams(pending.pay_data.prepayId) : null;
     const paidBundle = process.env.MATERIAL_BUNDLE_SALES === "1"
-      ? await getSupabaseAdmin().from("material_purchase_orders").select("out_trade_no")
+      ? await getSupabaseAdmin().from("material_purchase_orders").select("out_trade_no,bundle_slugs")
         .eq("user_id", session.user.id).eq("status", "paid").contains("bundle_slugs", [slug]).limit(1).maybeSingle()
       : null;
     if (paidBundle?.error) throw paidBundle.error;
     const response = NextResponse.json({
       bundleOrder: paidBundle?.data?.out_trade_no ?? null,
+      bundleCount: paidBundle?.data?.bundle_slugs?.length ?? null,
+      memberDownload: member.canDownload,
       pendingPlan: pending?.amount_total === 390 ? "single" : pending?.amount_total === 490 ? "pair" : "bundle",
       allowed: member.canDownload || access.owned, remaining: access.remaining, status,
       jsapi: wechatJsapiConfigured(), pendingOrder: pending?.out_trade_no || null, codeUrl: pending?.pay_data?.codeUrl || null, resume },
