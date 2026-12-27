@@ -2,8 +2,8 @@
 
 import styles from "./MobileNavigation.module.css";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import { useEffect, useState, useTransition } from "react";
 import { ProfileAvatar } from "@/components/ProfileAvatar";
 
 // Shared navigation stays in the library on account, login and membership pages.
@@ -24,12 +24,14 @@ function navItemActive(href: string, pathname: string, hash: string) {
 
 export function SiteHeader() {
   const pathname = usePathname();
-  const [hash, setHash] = useState("");
+  const router = useRouter();
+  const [locationHash, setLocationHash] = useState({ pathname, hash: "" });
+  const hash = locationHash.pathname === pathname ? locationHash.hash : "";
   const [sessionProfile, setSessionProfile] = useState<{ id: string; email: string; avatar_key?: string | null; avatar_url?: string | null } | null>(null);
   const [sessionChecked, setSessionChecked] = useState(false);
 
   useEffect(() => {
-    const updateHash = () => setHash(window.location.hash);
+    const updateHash = () => setLocationHash({ pathname, hash: window.location.hash });
     updateHash();
     window.addEventListener("hashchange", updateHash);
     return () => window.removeEventListener("hashchange", updateHash);
@@ -57,40 +59,14 @@ export function SiteHeader() {
   }, [pathname]);
 
   const activeIndex = navItems.findIndex(item => navItemActive(item.href, pathname, hash));
-  const [pressedIndex, setPressedIndex] = useState<number | null>(null);
-  const mobileActiveIndex = pressedIndex ?? activeIndex;
-
-  useEffect(() => {
-    setPressedIndex(null);
-  }, [pathname, hash]);
+  const [pendingIndex, setPendingIndex] = useState<number | null>(null);
+  const [isPending, startTransition] = useTransition();
+  const selectedIndex = isPending && pendingIndex !== null ? pendingIndex : activeIndex;
 
   return (
     <>
-      <header className="sticky top-0 z-40 hidden border-b border-brand-line bg-white/92 backdrop-blur-xl lg:block">
-        <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-3 lg:px-8">
-        <Link href="/library" className="shrink-0 text-lg font-semibold tracking-tight text-brand-ink" aria-label="小宣资料库首页">
-          小宣资料库
-        </Link>
-        <nav className="hidden items-center gap-1 text-sm lg:flex" aria-label="主导航">
-          {navItems.map((item) => {
-            const active = navItemActive(item.href, pathname, hash);
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                aria-current={active ? "page" : undefined}
-                className={`relative rounded-xl px-3 py-2 transition-[background-color,color,transform] duration-150 ${
-                  active
-                    ? "bg-[#fff1f2] font-semibold text-brand-red"
-                    : "text-neutral-600 hover:bg-[#f1f3f5] hover:text-brand-red"
-                }`}
-              >
-                {item.label}
-              </Link>
-            );
-          })}
-        </nav>
-        <div className="flex items-center gap-2">
+      <header className="sticky top-0 z-40 hidden lg:block">
+        <div className="mx-auto flex max-w-7xl justify-end px-8 py-3">
           {sessionChecked && sessionProfile ? (
             <Link
               href="/me"
@@ -104,24 +80,31 @@ export function SiteHeader() {
             <Link href="/login" className="rounded-xl bg-brand-red px-4 py-2 text-sm font-medium text-white transition-[background-color,transform] duration-150 hover:bg-brand-darkRed active:scale-[0.98]">登录</Link>
           )}
         </div>
-        </div>
       </header>
-      <nav className={styles.bar + " lg:hidden"} aria-label="移动端导航">
+      <nav className={styles.bar} aria-label="移动端导航">
         <div className={styles.track}>
           <div
             aria-hidden="true"
             className={styles.lens}
-            style={{ transform: `translateX(${Math.max(0, mobileActiveIndex) * 100}%)`, opacity: mobileActiveIndex < 0 ? 0 : 1 }}
+            style={{ transform: `translateX(${Math.max(0, selectedIndex) * 100}%)`, opacity: selectedIndex < 0 ? 0 : 1 }}
           >
-            <div key={mobileActiveIndex} className={styles.glass} />
+            <div key={selectedIndex} className={styles.glass} />
           </div>
           {navItems.map((item, index) => (
-            <MobileNavItem
+            <NavItem
               key={item.href}
               {...item}
-              active={mobileActiveIndex === index}
-              onPress={() => setPressedIndex(index)}
-              onRelease={() => setPressedIndex(null)}
+              active={selectedIndex === index}
+              onNavigate={() => {
+                if (item.href === "/library" && pathname === "/library" && hash) {
+                  window.history.replaceState(null, "", item.href);
+                  window.dispatchEvent(new Event("hashchange"));
+                  window.scrollTo({ top: 0, behavior: "instant" });
+                  return;
+                }
+                setPendingIndex(index);
+                startTransition(() => router.push(item.href));
+              }}
             />
           ))}
         </div>
@@ -130,20 +113,15 @@ export function SiteHeader() {
   );
 }
 
-function MobileNavItem({ href, label, active, onPress, onRelease }: {
+function NavItem({ href, label, active, onNavigate }: {
   href: string;
   label: string;
   active: boolean;
-  onPress: () => void;
-  onRelease: () => void;
+  onNavigate: () => void;
 }) {
   const props = {
     className: styles.item,
     "aria-current": active ? "page" as const : undefined,
-    onPointerDown: onPress,
-    onPointerCancel: onRelease,
-    onPointerUp: onRelease,
-    onPointerLeave: onRelease
   };
   const content = <><NavIcon label={label} active={active} /><span>{label}</span></>;
   if (href.includes("#")) {
@@ -169,7 +147,15 @@ function MobileNavItem({ href, label, active, onPress, onRelease }: {
     );
   }
 
-  return <Link href={href} {...props}>{content}</Link>;
+  return (
+    <Link href={href} {...props} onClick={event => {
+      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      onNavigate();
+    }}>
+      {content}
+    </Link>
+  );
 }
 
 function NavIcon({ label, active }: { label: string; active: boolean }) {
