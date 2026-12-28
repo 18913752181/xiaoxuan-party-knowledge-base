@@ -14,6 +14,16 @@ type Plan = "bundle" | "single" | "pair" | "annual";
 type BundlePreview = { name: string; price: string; count: number; live: boolean };
 async function downloadBundle(order: string | undefined, slug: string, count: number) {
   const query = order ? new URLSearchParams({ order }) : new URLSearchParams({ slug });
+  if (/MicroMessenger/i.test(navigator.userAgent)) {
+    const endpoint = "/api/content-units/batch-download?";
+    const response = await fetch(endpoint + query + "&browserLink=1&count=" + count, { cache: "no-store" });
+    const data = await response.json();
+    if (!response.ok || !data.ticket) return data.error || "资料包下载失败，请重试。";
+    query.set("ticket", data.ticket);
+    query.set("handoff", "1");
+    window.location.assign(endpoint + query);
+    return "资料包已就绪，请点击下载。";
+  }
   const result = await downloadAuthenticatedUrl(
     "/api/content-units/batch-download?" + query, "资料包.zip", false, count
   );
@@ -124,6 +134,10 @@ export default function MaterialPurchaseCheckout({ material, hasPreview = false,
           if (next.status === "paid" && next.bundleOrder === order) {
             setMessage("支付成功，正在下载资料包。若未开始，请点击「下载资料包 ZIP」。");
             setOrder(""); setQr("");
+            if (/MicroMessenger/i.test(navigator.userAgent)) {
+              setMessage("支付成功，请点击「下载资料包 ZIP」。");
+              return;
+            }
             setBusy(true);
             try {
               setMessage(await downloadBundle(order, slug, next.bundleCount ?? 0));

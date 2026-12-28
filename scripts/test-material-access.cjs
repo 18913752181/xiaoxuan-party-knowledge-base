@@ -51,9 +51,16 @@ async function main() {
       readFile: async () => { reads++; return Buffer.from("%PDF-1.4"); }
     }
   };
+  mocks["@/lib/supabase/admin"] = { getSupabaseAdmin: () => ({}) };
+  mocks["@/lib/material-bundles"] = {
+    getMaterialBundle: async () => ({ live: true, name: "测试资料包" }),
+    availableBundleSlugs: async () => ["one", "two"]
+  };
+  mocks["@/lib/material-download-response"] = load("lib/material-download-response.ts", mocks);
   const route = load("app/api/content-units/[id]/download/route.ts", mocks);
   const download = route.GET;
-  const batch = load("app/api/content-units/batch-download/route.ts", mocks).POST;
+  const batchRoute = load("app/api/content-units/batch-download/route.ts", mocks);
+  const batch = batchRoute.POST;
   const single = (slug) => download(new Request("http://localhost/download?expectedPoints=1"), { params: { id: slug } });
   const zipFiles = (slugs) => batch(new Request("http://localhost/batch", { method: "POST", body: JSON.stringify({ slugs, userId: "forged-user", expectedPoints: 0 }) }));
   const both = () => Promise.all([single("one"), zipFiles(["one"])]);
@@ -174,6 +181,48 @@ async function main() {
     Date.now = now;
   }
   assert.equal(redeemed, 2, "Browser handoff never uses an extra credit.");
+  user = { id: "session-user" };
+  canDownload = true;
+  const bundleUrl = "http://localhost/batch?slug=one";
+  const bundleIssue = await batchRoute.GET(new Request(bundleUrl + "&browserLink=1&count=2"));
+  assert.equal(bundleIssue.status, 200);
+  const bundleTicket = (await bundleIssue.json()).ticket;
+  user = null;
+  const handoff = (url, agent) => batchRoute.GET(new Request(url + "&handoff=1&ticket=" + bundleTicket, {
+    headers: { "user-agent": agent }
+  }));
+  const inWechat = await handoff(bundleUrl, "MicroMessenger");
+  assert.match(await inWechat.text(), /在浏览器打开/);
+  const browser = await handoff(bundleUrl, "Safari");
+  assert.match(await browser.text(), /下载资料包 ZIP/);
+  assert.equal((await handoff("http://localhost/batch?slug=two", "Safari")).status, 403);
+  canDownload = false;
+  assert.equal((await handoff(bundleUrl, "Safari")).status, 403);
+
+  const paidOrder = "XM12345678901234567890";
+  mocks["@/lib/material-purchase"].isMaterialPurchaseOrder = value => value === paidOrder;
+  mocks["@/lib/material-bundles"].materialBundleName = () => "测试资料包";
+  mocks["@/lib/supabase/admin"].getSupabaseAdmin = () => ({
+    from: () => ({
+      select() { return this; },
+      eq(key, value) {
+        if (key === "user_id") assert.equal(value, "session-user");
+        if (key === "status") assert.equal(value, "paid");
+        return this;
+      },
+      async maybeSingle() { return { data: { bundle_slugs: ["one", "two"], amount_total: 2990 } }; }
+    })
+  });
+  user = { id: "session-user" };
+  const orderUrl = "http://localhost/batch?order=" + paidOrder;
+  const orderIssue = await batchRoute.GET(new Request(orderUrl + "&browserLink=1&count=2"));
+  assert.equal(orderIssue.status, 200);
+  const orderTicket = (await orderIssue.json()).ticket;
+  user = null;
+  const orderPage = await batchRoute.GET(new Request(orderUrl + "&handoff=1&ticket=" + orderTicket));
+  assert.equal(orderPage.status, 200);
+  assert.match(await orderPage.text(), /下载资料包 ZIP/);
+  assert.equal((await batchRoute.GET(new Request(bundleUrl + "&handoff=1&ticket=" + orderTicket))).status, 403);
   const plans = load("lib/wechat-pay.ts", { "server-only": {} });
   assert.deepEqual(plans.membershipPlans().map((p) => p.code), ["annual"]);
   assert.equal(plans.membershipPlan("monthly"), null);

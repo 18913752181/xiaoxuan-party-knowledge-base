@@ -18,7 +18,7 @@ function browserLinkSignature(payload: string) {
   return createHmac("sha256", key).update("material-browser-download:v1:" + payload).digest("base64url");
 }
 
-function browserLinkUser(ticket: string, slug: string): string | null {
+export function browserLinkUser(ticket: string, slug: string): string | null {
   if (ticket.length > 2048 || !/^[\w-]+\.[\w-]{43}$/.test(ticket)) return null;
   const [payload, signature] = ticket.split(".");
   if (!timingSafeEqual(Buffer.from(signature), Buffer.from(browserLinkSignature(payload)))) return null;
@@ -49,6 +49,11 @@ function downloadFileName(headerName: string) {
   return `attachment; filename="${fallback}"; filename*=UTF-8''${encoded}`;
 }
 
+
+export function createBrowserTicket(userId: string, slug: string) {
+  const payload = Buffer.from(JSON.stringify({ userId, slug, expiresAt: Date.now() + browserLinkLifetime })).toString("base64url");
+  return payload + "." + browserLinkSignature(payload);
+}
 
 export async function download(id: string, { redeem = false, attachment = false, unlockOnly = false, browserLink = false, ticket = null, handoff, verifiedMiniUserId }: {
   verifiedMiniUserId?: string;
@@ -95,8 +100,7 @@ export async function download(id: string, { redeem = false, attachment = false,
     }
     if (browserLink) {
       await access(file.path, constants.R_OK);
-      const payload = Buffer.from(JSON.stringify({ userId, slug, expiresAt: Date.now() + browserLinkLifetime })).toString("base64url");
-      return finish(NextResponse.json({ ticket: payload + "." + browserLinkSignature(payload) }));
+      return finish(NextResponse.json({ ticket: createBrowserTicket(userId, slug) }));
     }
     if (unlockOnly) await access(file.path, constants.R_OK);
     const buffer = unlockOnly ? null : await readFile(file.path);
@@ -135,7 +139,7 @@ export async function download(id: string, { redeem = false, attachment = false,
   }
 }
 
-function browserDownloadPage(title: string, content: string, status = 200) {
+export function browserDownloadPage(title: string, content: string, status = 200) {
   return new NextResponse(`<!doctype html>
 <html lang="zh-CN">
 <meta charset="utf-8">

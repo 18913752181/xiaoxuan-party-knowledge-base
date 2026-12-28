@@ -1,3 +1,4 @@
+import { browserDownloadPage, browserLinkUser, createBrowserTicket } from "@/lib/material-download-response";
 import { createReadStream } from "node:fs";
 import { Readable } from "node:stream";
 import { readFile, stat } from "fs/promises";
@@ -24,23 +25,31 @@ export async function POST(request: Request) {
 }
 
 async function download(request: Request, bundleRequest: boolean) {
-  const session = await getServerSession();
+  const params = new URL(request.url).searchParams;
+  const order = params.get("order");
+  const slug = params.get("slug");
+  const ticket = bundleRequest ? params.get("ticket") : null;
+  const scope = order !== null ? "bundle:order:" + order : "bundle:slug:" + slug;
+  const session = ticket === null ? await getServerSession() : null;
   const finish = (response: NextResponse) => {
     response.headers.set("Cache-Control", "private, no-store");
+    response.headers.set("Referrer-Policy", "no-referrer");
     if (session?.refreshedTokens) applyAuthCookies(response, session.refreshedTokens);
     return response;
   };
   const error = (message: string, status: number, code?: string) => finish(NextResponse.json({ error: message, code }, { status }));
-  if (!session) return error("请先登录后下载。", 401);
   try {
+    const userId = ticket === null ? session?.user.id : browserLinkUser(ticket, scope);
+    if (!userId) {
+      if (ticket !== null) return finish(browserDownloadPage("下载链接已失效", "请返回微信中的资料购买页，重新点击「下载资料包 ZIP」。", 403));
+      return error("请先登录后下载。", 401);
+    }
     let nameOfZip = "materials.zip";
     let body;
-    const params = new URL(request.url).searchParams;
-    const order = params.get("order");
     if (bundleRequest && order !== null) {
       if (!isMaterialPurchaseOrder(order)) return error("订单无效。", 400);
       const result = await getSupabaseAdmin().from("material_purchase_orders")
-        .select("bundle_slugs,amount_total").eq("user_id", session.user.id)
+        .select("bundle_slugs,amount_total").eq("user_id", userId)
         .eq("out_trade_no", order).eq("status", "paid").maybeSingle();
       if (result.error) throw result.error;
       const name = materialBundleName(result.data?.amount_total);
@@ -48,10 +57,9 @@ async function download(request: Request, bundleRequest: boolean) {
       body = { slugs: result.data.bundle_slugs };
       nameOfZip = name + ".zip";
     } else {
-      const entitlement = await getMaterialEntitlement(session.user.id);
+      const entitlement = await getMaterialEntitlement(userId);
       if (!entitlement.canDownload) return error(annualMembershipRequired.error, 403, annualMembershipRequired.code);
       if (bundleRequest) {
-        const slug = params.get("slug");
         if (!slug || slug.length > 255) return error("缺少资料编号。", 400);
         const bundle = await getMaterialBundle(slug);
         if (!bundle?.live) return error("没有找到对应的资料包。", 404);
@@ -68,6 +76,18 @@ async function download(request: Request, bundleRequest: boolean) {
     }
     const slugs = Array.from(new Set<string>(body.slugs.map((slug: string) => slug.replace(/^content-/, ""))));
     if (bundleRequest && slugs.length < 2) return error("资料包清单不完整，请联系站长核对。", 409);
+    if (bundleRequest && ticket === null && params.get("browserLink") === "1") {
+      if (Number(params.get("count")) !== slugs.length) return error("资料包内容已变化，请刷新页面后重新下载。", 409);
+      return finish(NextResponse.json({ ticket: createBrowserTicket(userId, scope) }));
+    }
+    if (ticket && params.get("handoff") === "1") {
+      const link = new URLSearchParams(order !== null ? { order, ticket } : { slug: slug!, ticket });
+      const hint = /MicroMessenger/i.test(request.headers.get("user-agent") || "")
+        ? "如果微信未保存文件，请点右上角「⋯」选择「在浏览器打开」，再点下载，无需重新登录。"
+        : "无需重新登录，点击下方按钮即可下载。";
+      return finish(browserDownloadPage("资料包已就绪",
+        '<a href="?' + link.toString().replaceAll("&", "&amp;") + '" download>下载资料包 ZIP（' + slugs.length + ' 份）</a></p><p>' + hint + '链接自生成起 5 分钟内有效。'));
+    }
     const files: Array<{ path: string; name: string }> = [];
     const used = new Set<string>();
     let size = 0;
