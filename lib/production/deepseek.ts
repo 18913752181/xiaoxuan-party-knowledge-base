@@ -33,14 +33,12 @@ function fallback(input: ReviewInput, analysis: string) {
 }
 
 export async function reviewPreparedMaterialWithDeepSeek(db: ProductionDb, input: ReviewInput) {
-  const apiKey = process.env.DEEPSEEK_API_KEY || process.env.WORK_CAT_AI_API_KEY || "";
+  const { apiKey, baseUrl, model } = deepSeekConfig();
   if (!apiKey) return fallback(input, "DeepSeek 未配置，已生成基础待审详情；请人工核对正文与资料字段。");
   if (!await db.rpc<boolean>("production_reserve", { p_kind: "ai" })) {
     return fallback(input, "DeepSeek 日预算已用完，已生成基础待审详情；请人工核对正文与资料字段。");
   }
 
-  const baseUrl = (process.env.DEEPSEEK_BASE_URL || process.env.WORK_CAT_AI_BASE_URL || "https://api.deepseek.com/v1").replace(/\/$/, "");
-  const model = process.env.DEEPSEEK_MODEL || process.env.WORK_CAT_AI_MODEL || "deepseek-chat";
   try {
     const response = await fetch(baseUrl + "/chat/completions", {
       method: "POST",
@@ -90,4 +88,11 @@ export async function reviewPreparedMaterialWithDeepSeek(db: ProductionDb, input
     const reason = error instanceof Error ? error.message : "未知错误";
     return fallback(input, "DeepSeek 检查未完成（" + reason + "），已保留基础待审详情；请人工核对正文与资料字段。");
   }
+}
+
+export function deepSeekConfig() {
+  const apiKey = process.env.DEEPSEEK_API_KEY || process.env.WORK_CAT_AI_API_KEY || "";
+  const baseUrl = (process.env.DEEPSEEK_BASE_URL || process.env.WORK_CAT_AI_BASE_URL || "https://api.deepseek.com/v1").replace(/\/$/, "");
+  const model = process.env.DEEPSEEK_MODEL || process.env.WORK_CAT_AI_MODEL || "deepseek-chat";
+  return { apiKey, baseUrl, model };
 }

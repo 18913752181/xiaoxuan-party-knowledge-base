@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { CoverGenerator } from "./CoverGenerator";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { formatGzhArticle, GZH_LAYOUTS, getGzhColors, type GzhLayout, type GzhTheme } from "@/lib/gzh-formatter";
 
@@ -48,6 +49,7 @@ export default function GzhEditorPage() {
   const [storageReady, setStorageReady] = useState(false);
   const [theme, setTheme] = useState<GzhTheme>("classic");
   const [layout, setLayout] = useState<GzhLayout>("xiaoxuan");
+  const [coverOpen, setCoverOpen] = useState(false);
   const [previewing, setPreviewing] = useState(false);
   const [message, setMessage] = useState("");
   const previewRef = useRef<HTMLDivElement>(null);
@@ -147,12 +149,13 @@ export default function GzhEditorPage() {
   if (previewing) {
     return (
       <main className="fixed inset-0 z-[70] overflow-y-auto bg-[#eef0f2] font-sans text-[#262626]">
+        {coverOpen && <CoverGenerator title={article.title} onClose={() => setCoverOpen(false)} />}
         <div className="fixed inset-x-0 top-0 z-[80] flex h-[54px] items-center justify-between bg-white px-4 shadow-[0_1px_10px_rgba(0,0,0,0.08)]">
-          <button type="button" onClick={() => setPreviewing(false)} className="min-h-11 shrink-0 text-left text-[13px] leading-[1.4] text-[#4b5563] outline-none hover:text-[#111827] focus-visible:underline sm:pointer-events-none">
+          <button type="button" onClick={() => setPreviewing(false)} className="min-h-11 shrink-0 text-left text-[13px] leading-[1.4] text-[#4b5563] outline-none hover:text-[#111827] focus-visible:underline">
             <span className="sm:hidden">返回修改</span>
-            <span className="hidden sm:inline">👇 下方是排版效果 · 点右侧 <b className="text-[#111827]">复制</b> 直接粘到公众号</span>
+            <span className="hidden sm:inline">返回修改</span>
           </button>
-          <span className="hidden text-xs text-[#6b7280] sm:inline">{GZH_LAYOUTS.find((item) => item.id === layout)?.name} · {getGzhColors(layout).find((item) => item.id === theme)?.name}</span>
+          <button type="button" className="min-h-10 rounded-lg border border-[#b9ccc4] bg-white px-3 text-sm font-medium text-[#24594c] hover:bg-[#edf7f1]" onClick={() => setCoverOpen(true)}>生成封面</button>
           <button type="button" onClick={copyArticle} className="min-h-11 shrink-0 rounded-[9px] bg-[#059669] px-5 text-sm font-bold text-white shadow-[0_3px_10px_rgba(5,150,105,0.28)] transition-colors hover:bg-[#047857] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#047857] active:translate-y-px">复制到公众号</button>
         </div>
         {message ? <p role="status" className="fixed left-1/2 top-[66px] z-[90] max-w-[88vw] -translate-x-1/2 rounded-[10px] bg-[#111827] px-5 py-3 text-center text-sm font-semibold text-white shadow-lg">{message}</p> : null}
@@ -172,10 +175,11 @@ export default function GzhEditorPage() {
 
   return (
     <main className="fixed inset-0 z-[70] overflow-y-auto bg-[#eef0f2] px-4 py-8 font-sans text-[#262626] sm:py-12">
+        {coverOpen && <CoverGenerator title={article.title} onClose={() => setCoverOpen(false)} />}
       <div className="mx-auto max-w-[700px]">
         <div className="flex min-h-11 items-center justify-between gap-4">
           <Link href="/admin" className="py-2 text-sm text-[#4b5563] underline-offset-4 hover:text-[#111827] hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#059669]">返回后台</Link>
-          <span className="text-xs text-[#4b5563]">无需 Token</span>
+          <button type="button" className="min-h-10 rounded-lg border border-[#b9ccc4] bg-white px-3 text-sm font-medium text-[#24594c] hover:bg-[#edf7f1]" onClick={() => setCoverOpen(true)}>生成封面</button>
         </div>
         <h1 className="mt-5 text-2xl font-bold text-[#171717]">公众号排版</h1>
         <p className="mt-2 text-sm leading-7 text-[#4b5563]">粘贴文章，选择排版风格和颜色。第一行作为文章标题。</p>
