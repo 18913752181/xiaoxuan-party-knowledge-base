@@ -22,6 +22,8 @@ dev-*.log
 .vercel
 data/material-access/
 data/material-preview/
+data/material-previews/
+data/material-document-previews/
 ui-shots/
 public/vendor/pdf.worker.min.mjs
 .production-worker/
