@@ -273,6 +273,12 @@ export default function MaterialPurchaseCheckout({ material, hasPreview = false,
       : ["annual", "年度会员", "在线预览全文 · 全年资料免费下载", (access?.quote ? (access.quote.amountTotal / 100).toFixed(2) : "99") + "／年"]
   ];
 
+  const credit = !access?.memberDownload && access?.quote?.discount ? access.quote : null;
+  const creditText = credit
+    ? "7天内购买年卡，可抵扣" + (credit.purchaseDay === credit.today ? "今日" : credit.purchaseDay)
+      + "已付资料费 ¥" + (credit.discount / 100).toFixed(2)
+    : "";
+
   const pendingOption = options.find(item => item[0] === plan);
 
   return (
@@ -280,17 +286,10 @@ export default function MaterialPurchaseCheckout({ material, hasPreview = false,
       <Link href="/library/materials" className="text-sm text-neutral-600">返回资料列表</Link>
       <section className="mt-4 rounded-2xl border border-brand-line bg-white p-5">
         {hasPreview ? <MaterialPurchasePreview key={slug} slug={slug} /> : null}
-        {!access?.memberDownload && (hasPreview || !!access?.quote?.discount) && (
+        {!access?.memberDownload && hasPreview && (
           <div className="mt-3 rounded-xl bg-[#fff9ec] px-4 py-3 text-sm leading-6 text-[#75562b]">
-            {hasPreview && <p>年卡会员无需下载，可在线预览全文。</p>}
-            {access?.quote?.discount ? (
-              <p className="font-medium">
-                7天内购买年卡，可抵扣{access.quote.purchaseDay === access.quote.today ? "今日" : access.quote.purchaseDay}已付资料费 ¥{(access.quote.discount / 100).toFixed(2)}
-              </p>
-            ) : null}
-            <Link className="font-semibold underline underline-offset-4" href="/membership/payment">
-              {access?.quote?.discount ? "开通年卡 · 实付 ¥" + (access.quote.amountTotal / 100).toFixed(2) : "查看年卡权益"}
-            </Link>
+            <p>年卡会员无需下载，可在线预览全文。</p>
+            {!credit && <Link className="font-semibold underline underline-offset-4" href="/membership/payment">查看年卡权益</Link>}
           </div>
         )}
         <h1 className="mt-5 text-base font-semibold">{material.title}</h1>
@@ -301,7 +300,9 @@ export default function MaterialPurchaseCheckout({ material, hasPreview = false,
               <label key={key} className={"relative flex w-full min-w-0 cursor-pointer items-center gap-3 rounded-xl border px-4 py-4 min-h-20" + (plan === key ? "border-[#796031] bg-[#fffdf7]" : "border-brand-line")}>
                 {key === "annual" ? <span className="absolute -top-2.5 right-3 rounded-md border border-[#bfe7cc] bg-[#e8f7ec] px-2 py-0.5 whitespace-nowrap text-[11px] font-semibold leading-4 text-[#25834a]">立省 85%</span> : null}
                 <input type="radio" name="material-plan" className="h-4 w-4 shrink-0 accent-[#796031]" checked={plan === key} onChange={() => setPlan(key)} disabled={busy || Boolean(bundlePreview && !bundleLive)} />
-                <span className="min-w-0 flex-1"><strong className="block text-sm">{title}</strong><small className="text-neutral-600">{detail}</small></span>
+                <span className="min-w-0 flex-1"><strong className="block text-sm">{title}</strong><small className="text-neutral-600">{detail}</small>
+                  {key === "annual" && credit && <small className="mt-1 block leading-5 text-[#80612e]">{creditText}</small>}
+                </span>
                 <strong className="shrink-0">¥{amount}</strong>
               </label>
             ))}
@@ -329,6 +330,15 @@ export default function MaterialPurchaseCheckout({ material, hasPreview = false,
         </> : null}
         {!guest && access && !access.allowed && !order && access.remaining > 0 ? (
           <button type="button" className={button} disabled={busy} onClick={() => dialog.current?.showModal()}>使用 1 次免费下载</button>
+        ) : null}
+        {credit && !order && (access?.allowed || access?.remaining || bundlePreview) ? (
+          <Link href="/membership/payment" className="mt-4 block rounded-xl border border-[#e0cfaa] bg-[#fff9ec] px-4 py-3 text-[#75562b]">
+            <span className="flex flex-wrap items-center justify-between gap-2 text-sm font-semibold">
+              <span>开通年度会员</span>
+              <span>实付 ¥{(credit.amountTotal / 100).toFixed(2)}</span>
+            </span>
+            <span className="mt-1 block text-xs leading-5">{creditText}</span>
+          </Link>
         ) : null}
         {!guest && order ? <div className="mt-4 text-center">
           {annualOrder && annualAmount !== null && <p className="text-sm">年卡实付 ¥{(annualAmount / 100).toFixed(2)}</p>}
