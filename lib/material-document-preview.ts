@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
-import { access, copyFile, mkdir, mkdtemp, readFile, rename, rm, stat } from "node:fs/promises";
+import { access, copyFile, mkdir, mkdtemp, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
@@ -8,8 +8,11 @@ import { promisify } from "node:util";
 
 const run = promisify(execFile);
 const cacheRoot = path.join(process.cwd(), "data", "material-document-previews");
+const pageCacheRoot = path.join(process.cwd(), "data", "material-document-pages");
 const pending = new Map<string, Promise<Buffer>>();
+const pagePending = new Map<string, Promise<Buffer>>();
 let queue: Promise<unknown> = Promise.resolve();
+let pageQueue: Promise<unknown> = Promise.resolve();
 
 async function officeConverter() {
   if (process.env.LIBREOFFICE_PATH) return process.env.LIBREOFFICE_PATH;
@@ -68,6 +71,65 @@ async function renderDocumentPreview(filePath: string, cached: string) {
     await copyFile(output, staging);
     await rename(staging, cached);
     return pdf;
+  } finally {
+    await rm(temporary, { recursive: true, force: true });
+  }
+}
+
+async function temporaryPdf(pdf: Buffer) {
+  const temporary = await mkdtemp(path.join(os.tmpdir(), "material-document-pages-"));
+  const filePath = path.join(temporary, "document.pdf");
+  await writeFile(filePath, pdf);
+  return { temporary, filePath };
+}
+
+/** Mobile browsers receive the real page count instead of relying on their PDF plugin. */
+export async function materialDocumentPageCount(filePath: string) {
+  const pdf = await materialDocumentPreview(filePath);
+  const { temporary, filePath: pdfPath } = await temporaryPdf(pdf);
+  try {
+    const { stdout } = await run("pdfinfo", [pdfPath], { timeout: 30_000, maxBuffer: 1024 * 1024 });
+    const pages = Number(stdout.match(/^Pages:\s+(\d+)\s*$/m)?.[1] || 0);
+    if (!Number.isInteger(pages) || pages < 1 || pages > 1000) throw new Error("Unsupported PDF page count");
+    return pages;
+  } finally {
+    await rm(temporary, { recursive: true, force: true });
+  }
+}
+
+/** Render one real page on demand so phones can scroll the entire document. */
+export async function materialDocumentPage(filePath: string, page: number) {
+  if (!Number.isInteger(page) || page < 1 || page > 1000) throw new Error("Invalid preview page");
+  const pdf = await materialDocumentPreview(filePath);
+  const key = createHash("sha256").update(pdf).digest("hex") + `-${page}`;
+  const cached = path.join(pageCacheRoot, key + ".png");
+  try { return await readFile(cached); } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+  }
+  const existing = pagePending.get(key);
+  if (existing) return existing;
+  if (pagePending.size >= 4) throw new Error("Page preview queue is full");
+
+  const task = pageQueue.then(() => renderDocumentPage(pdf, page, cached));
+  pagePending.set(key, task);
+  pageQueue = task.catch(() => {});
+  try { return await task; } finally { pagePending.delete(key); }
+}
+
+async function renderDocumentPage(pdf: Buffer, page: number, cached: string) {
+  const { temporary, filePath } = await temporaryPdf(pdf);
+  try {
+    const output = path.join(temporary, "page");
+    await run("pdftoppm", [
+      "-f", String(page), "-l", String(page), "-singlefile",
+      "-scale-to-x", "1200", "-scale-to-y", "-1", "-png", filePath, output
+    ], { timeout: 45_000, maxBuffer: 1024 * 1024 });
+    const image = await readFile(output + ".png");
+    await mkdir(pageCacheRoot, { recursive: true });
+    const staging = cached + `.${process.pid}.tmp`;
+    await copyFile(output + ".png", staging);
+    await rename(staging, cached);
+    return image;
   } finally {
     await rm(temporary, { recursive: true, force: true });
   }
