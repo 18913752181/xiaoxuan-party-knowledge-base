@@ -1,4 +1,5 @@
 
+import { annualQuote } from "@/lib/annual-upgrade";
 import crypto from "node:crypto";
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
@@ -66,7 +67,9 @@ export async function GET(request: Request) {
         .eq("user_id", session.user.id).eq("status", "paid").contains("bundle_slugs", [slug]).limit(1).maybeSingle()
       : null;
     if (paidBundle?.error) throw paidBundle.error;
+    const quote = member.canDownload ? null : await annualQuote(session.user.id).catch(() => null);
     const response = NextResponse.json({
+      quote,
       bundleOrder: paidBundle?.data?.out_trade_no ?? null,
       bundleCount: paidBundle?.data?.bundle_slugs?.length ?? null,
       memberDownload: member.canDownload,

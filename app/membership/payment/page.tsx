@@ -42,6 +42,8 @@ export default function MembershipPaymentPage() {
   const router = useRouter();
   const { profile, loading, refreshProfile } = useAuth();
   const access = useMaterialAccess()?.access;
+  const [payable, setPayable] = useState<number | null>(null);
+  const [discount, setDiscount] = useState(0);
   const [plan, setPlan] = useState<Plan>(DEFAULT_PLAN);
   const [configured, setConfigured] = useState(false);
   const [orderNo, setOrderNo] = useState("");
@@ -73,6 +75,8 @@ export default function MembershipPaymentPage() {
         setJsapiReady(Boolean(data.jsapiConfigured));
         const annual = Array.isArray(data.plans) ? data.plans.find((item: Plan) => item.code === "annual") : null;
         if (annual) setPlan(annual);
+        setDiscount(data.quote?.discount || 0);
+        setPayable(data.quote?.amountTotal ?? null);
       })
       .catch(() => setMessage("会员信息暂未同步，当前展示默认套餐。"));
   }, []);
@@ -162,6 +166,8 @@ export default function MembershipPaymentPage() {
       setMessage(data.error || "创建订单失败。");
       return;
     }
+    setPayable(data.amountTotal);
+    setDiscount(data.discount || 0);
     setOrderNo(data.outTradeNo);
     setQrCode(await QRCode.toDataURL(data.codeUrl, { width: 280, margin: 1, errorCorrectionLevel: "M" }));
     setQrSrc(`/api/payments/wechat/qrcode?url=${encodeURIComponent(data.codeUrl)}`);
@@ -189,6 +195,8 @@ export default function MembershipPaymentPage() {
         setMessage(data.error || "创建订单失败。");
         return;
       }
+      setPayable(data.amountTotal);
+      setDiscount(data.discount || 0);
       setOrderNo(data.outTradeNo);
       invokeWechatCashier(data.payParams, (errMsg) => {
         if (errMsg === "get_brand_wcpay_request:ok") {
@@ -253,6 +261,7 @@ export default function MembershipPaymentPage() {
               <div className="dimmo-membership-note">
                 <p>资料库年卡权益</p>
                 <ul>
+                  <li><Image className="dimmo-benefit-icon" src="/images/membership-benefits/member-only-materials.png" alt="" width={64} height={64} /><span><b>在线预览全文</b><small>支持预览的文档无需下载，直接查看完整内容</small></span></li>
                   <li><Image className="dimmo-benefit-icon" src="/images/membership-benefits/member-only-materials.png" alt="" width={64} height={64} /><span><b>全站资料下载</b><small>会员有效期内可直接下载，重复下载不限次</small></span></li>
                   <li><Image className="dimmo-benefit-icon" src="/images/membership-benefits/continuous-updates.png" alt="" width={64} height={64} /><span><b>资料持续更新</b><small>新增资料和优化版本持续同步</small></span></li>
                   <li><Image className="dimmo-benefit-icon" src="/images/membership-benefits/batch-zip-download.png" alt="" width={64} height={64} /><span><b>批量打包下载</b><small>一次选择多份资料，打包为 ZIP 下载</small></span></li>
@@ -278,7 +287,8 @@ export default function MembershipPaymentPage() {
               {!loading && profile && status === "idle" ? (
                 <>
                   <p className="mt-6 text-sm text-neutral-500">资料库年卡</p>
-                  <p className="mt-2 text-4xl font-semibold text-[#9b4d48]">¥ {price}</p>
+                  <p className="mt-2 text-4xl font-semibold text-[#9b4d48]">¥ {formatPrice.format((payable ?? plan.amountTotal) / 100)}</p>
+                  {discount > 0 && <p className="mt-2 text-sm text-[#796031]">年卡原价 ¥{price}，可抵扣资料费 ¥{formatPrice.format(discount / 100)}</p>}
                   <button
                     disabled={!configured}
                     onClick={() => {

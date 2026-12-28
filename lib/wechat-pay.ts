@@ -100,6 +100,7 @@ export async function createNativeOrder(input: {
   description: string;
   amountTotal: number;
   notifyUrl?: string;
+  timeExpire?: string;
 }) {
   if (!wechatPayConfigured()) throw new Error("微信支付尚未完成配置。");
   const path = "/v3/pay/transactions/native";
@@ -108,6 +109,7 @@ export async function createNativeOrder(input: {
     mchid: env("WECHAT_PAY_MCH_ID"),
     description: input.description,
     out_trade_no: input.outTradeNo,
+    time_expire: input.timeExpire,
     notify_url: input.notifyUrl || env("WECHAT_PAY_NOTIFY_URL"),
     amount: { total: input.amountTotal, currency: "CNY" }
   });
@@ -339,6 +341,7 @@ export async function createJsapiOrder(input: {
   amountTotal: number;
   openid: string;
   notifyUrl?: string;
+  timeExpire?: string;
 }) {
   if (!wechatJsapiConfigured()) throw new Error("微信内支付尚未完成配置。");
   const path = "/v3/pay/transactions/jsapi";
@@ -347,6 +350,7 @@ export async function createJsapiOrder(input: {
     mchid: env("WECHAT_PAY_MCH_ID"),
     description: input.description,
     out_trade_no: input.outTradeNo,
+    time_expire: input.timeExpire,
     notify_url: input.notifyUrl || env("WECHAT_PAY_NOTIFY_URL"),
     amount: { total: input.amountTotal, currency: "CNY" },
     payer: { openid: input.openid }

@@ -7,7 +7,9 @@ import { downloadAuthenticatedUrl, downloadMaterialFile } from "@/lib/download-f
 import type { Material } from "@/lib/types";
 import MaterialPurchasePreview from "@/components/MaterialPurchasePreview";
 
-type Access = { memberDownload?: boolean; bundleCount?: number; bundleOrder?: string; pendingPlan?: Plan; allowed: boolean; remaining: number; status: string | null; jsapi: boolean; pendingOrder: string | null; codeUrl: string | null; resume: Record<string, string> | null };
+import type { AnnualQuote } from "@/lib/annual-upgrade";
+
+type Access = { quote?: AnnualQuote | null; memberDownload?: boolean; bundleCount?: number; bundleOrder?: string; pendingPlan?: Plan; allowed: boolean; remaining: number; status: string | null; jsapi: boolean; pendingOrder: string | null; codeUrl: string | null; resume: Record<string, string> | null };
 type Plan = "bundle" | "single" | "pair" | "annual";
 type BundlePreview = { name: string; price: string; count: number; live: boolean };
 async function downloadBundle(order: string | undefined, slug: string, count: number) {
@@ -48,6 +50,7 @@ export default function MaterialPurchaseCheckout({ material, hasPreview = false,
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const [order, setOrder] = useState("");
+  const [annualAmount, setAnnualAmount] = useState<number | null>(null);
   const [annualOrder, setAnnualOrder] = useState(false);
   const [annualResume, setAnnualResume] = useState<Record<string, string> | null>(null);
   const [qr, setQr] = useState("");
@@ -188,6 +191,7 @@ export default function MaterialPurchaseCheckout({ material, hasPreview = false,
       }
       if (r.status === 401) { setGuest(true); return; }
       if (!r.ok) throw Error(data.error || "创建订单失败。");
+      if (annual) setAnnualAmount(data.amountTotal);
       setAnnualOrder(annual);
       setAnnualResume(annual && data.payParams ? data.payParams : null);
       setOrder(data.outTradeNo);
@@ -266,7 +270,7 @@ export default function MaterialPurchaseCheckout({ material, hasPreview = false,
     ["pair", "双份", "当前文件＋购后任选一份", "4.90"],
     bundlePreview
       ? ["bundle", "资料包", bundlePreview.name + " · 共 " + bundlePreview.count + " 份 · ZIP", bundlePreview.price]
-      : ["annual", "年度会员", "全年会员资料免费下载", "99／年"]
+      : ["annual", "年度会员", "在线预览全文 · 全年资料免费下载", (access?.quote ? (access.quote.amountTotal / 100).toFixed(2) : "99") + "／年"]
   ];
 
   const pendingOption = options.find(item => item[0] === plan);
@@ -276,6 +280,19 @@ export default function MaterialPurchaseCheckout({ material, hasPreview = false,
       <Link href="/library/materials" className="text-sm text-neutral-600">返回资料列表</Link>
       <section className="mt-4 rounded-2xl border border-brand-line bg-white p-5">
         {hasPreview ? <MaterialPurchasePreview key={slug} slug={slug} /> : null}
+        {!access?.memberDownload && (hasPreview || !!access?.quote?.discount) && (
+          <div className="mt-3 rounded-xl bg-[#fff9ec] px-4 py-3 text-sm leading-6 text-[#75562b]">
+            {hasPreview && <p>年卡会员无需下载，可在线预览全文。</p>}
+            {access?.quote?.discount ? (
+              <p className="font-medium">
+                7天内购买年卡，可抵扣{access.quote.purchaseDay === access.quote.today ? "今日" : access.quote.purchaseDay}已付资料费 ¥{(access.quote.discount / 100).toFixed(2)}
+              </p>
+            ) : null}
+            <Link className="font-semibold underline underline-offset-4" href="/membership/payment">
+              {access?.quote?.discount ? "开通年卡 · 实付 ¥" + (access.quote.amountTotal / 100).toFixed(2) : "查看年卡权益"}
+            </Link>
+          </div>
+        )}
         <h1 className="mt-5 text-base font-semibold">{material.title}</h1>
         {purchasing || (bundlePreview && !bundleLive) ? <>
           <fieldset className="mt-7 grid min-w-0 gap-3">
@@ -314,6 +331,7 @@ export default function MaterialPurchaseCheckout({ material, hasPreview = false,
           <button type="button" className={button} disabled={busy} onClick={() => dialog.current?.showModal()}>使用 1 次免费下载</button>
         ) : null}
         {!guest && order ? <div className="mt-4 text-center">
+          {annualOrder && annualAmount !== null && <p className="text-sm">年卡实付 ¥{(annualAmount / 100).toFixed(2)}</p>}
           {!annualOrder ? <p className="text-sm">{pendingOption?.[1]} · ¥{pendingOption?.[3]}</p> : null}
           {qr ? <>
             {/* eslint-disable-next-line @next/next/no-img-element -- Dynamic payment QR code */}
