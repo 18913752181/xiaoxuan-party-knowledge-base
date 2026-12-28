@@ -10,14 +10,12 @@ export type PaidOrder = {
   email?: string | null;
 };
 
-// 2026-12-27 资料包支付测试，仅排除指定订单的实收金额。
-const testMaterialOrders = new Set([
-  "XM17983789390960C1EFEE60C50",
-  "XM17983771458118F953132AA0C"
-]);
-
-export function isTestMaterialOrder(orderNumber: string) {
-  return testMaterialOrders.has(orderNumber);
+// Resolve the test account from its confirmed orders, even after an email change.
+export async function getTestOrderUserIds(admin: SupabaseClient) {
+  const { data, error } = await admin.from("material_purchase_orders").select("user_id")
+    .in("out_trade_no", ["XM17983789390960C1EFEE60C50", "XM17983771458118F953132AA0C"]);
+  if (error) throw error;
+  return new Set<string>(data.map(order => order.user_id));
 }
 
 const internalOrderEmails = [
@@ -86,23 +84,24 @@ export async function getPaidOrders(
 }
 
 export type RefundedOrder = {
+  user_id: string;
   out_trade_no: string;
   amount_total: number;
   updated_at: string;
   raw_notification: Record<string, unknown> | null;
 };
 
-export async function getRefundedMembershipOrders(admin: SupabaseClient) {
+export async function getRefundedMembershipOrders(admin: SupabaseClient, tests: ReadonlySet<string>) {
   const orders: RefundedOrder[] = [];
   let cursor = "";
   for (;;) {
-    let query = admin.from("membership_orders").select("out_trade_no,amount_total,updated_at,raw_notification")
+    let query = admin.from("membership_orders").select("user_id,out_trade_no,amount_total,updated_at,raw_notification")
       .eq("status", "refunded").order("out_trade_no").limit(500);
     if (cursor) query = query.gt("out_trade_no", cursor);
     const { data, error } = await query;
     if (error) throw error;
     const page = (data || []) as RefundedOrder[];
-    orders.push(...page);
+    orders.push(...page.filter(order => !tests.has(order.user_id)));
     if (page.length < 500) return orders;
     cursor = page[page.length - 1].out_trade_no;
   }
@@ -121,7 +120,7 @@ export function getRetainedRefundRevenue(orders: RefundedOrder[]) {
   return orders.reduce((sum, order) => sum + (order.amount_total - refundCentsOf(order)), 0);
 }
 
-export function summarizePaidOrders(membership: PaidOrder[], materials: PaidOrder[], internalUserIds: ReadonlySet<string> = new Set()): OrderStats {
+export function summarizePaidOrders(membership: PaidOrder[], materials: PaidOrder[], internalUserIds: ReadonlySet<string> = new Set(), tests: ReadonlySet<string> = new Set()): OrderStats {
   const included = (order: PaidOrder) => !internalUserIds.has(order.user_id) && !isInternalOrderEmail(order.email);
   const group = (): OrderStatsGroup => ({ members: 0, orders: 0, revenue: 0 });
   const stats: OrderStats = {
@@ -135,7 +134,7 @@ export function summarizePaidOrders(membership: PaidOrder[], materials: PaidOrde
   };
   function add(target: OrderStatsGroup, order: PaidOrder) {
     target.orders++;
-    const revenue = isTestMaterialOrder(order.out_trade_no) ? 0 : order.amount_total;
+    const revenue = tests.has(order.user_id) ? 0 : order.amount_total;
     target.revenue += revenue;
     stats.orders++;
     stats.revenue += revenue;
@@ -181,8 +180,9 @@ async function countOrders(
   return count ?? 0;
 }
 
-export async function getOrderStats(admin: SupabaseClient, internalUserIds?: ReadonlySet<string>): Promise<OrderOverview> {
+export async function getOrderStats(admin: SupabaseClient, internalUserIds?: ReadonlySet<string>, testIds?: ReadonlySet<string>): Promise<OrderOverview> {
   const excluded = internalUserIds || await getInternalOrderUserIds(admin);
+  const tests = testIds ?? await getTestOrderUserIds(admin);
   const now = new Date();
   const month = beijingMonthRange(now);
   const countBoth = async (range?: typeof month) => {
@@ -195,7 +195,7 @@ export async function getOrderStats(admin: SupabaseClient, internalUserIds?: Rea
   const [membership, materials, totalOrders, monthOrders, refunded] = await Promise.all([
     getPaidOrders(admin, "membership_orders", null, now.toISOString(), excluded),
     getPaidOrders(admin, "material_purchase_orders", null, now.toISOString(), excluded),
-    countBoth(), countBoth(month), getRefundedMembershipOrders(admin)
+    countBoth(), countBoth(month), getRefundedMembershipOrders(admin, tests)
   ]);
   const monthStart = Date.parse(month.start);
   const monthEnd = Date.parse(month.end);
@@ -203,8 +203,8 @@ export async function getOrderStats(admin: SupabaseClient, internalUserIds?: Rea
     const paid = Date.parse(order.paid_at);
     return paid >= monthStart && paid < monthEnd;
   };
-  const monthlyStats = summarizePaidOrders(membership.filter(inMonth), materials.filter(inMonth), excluded);
-  const paidStats = summarizePaidOrders(membership, materials, excluded);
+  const monthlyStats = summarizePaidOrders(membership.filter(inMonth), materials.filter(inMonth), excluded, tests);
+  const paidStats = summarizePaidOrders(membership, materials, excluded, tests);
   const retainedRefundRevenue = getRetainedRefundRevenue(refunded);
   return {
     ...paidStats,

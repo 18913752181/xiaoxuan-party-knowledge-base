@@ -3,7 +3,7 @@ import { applyAuthCookies, getServerSession } from "@/lib/server-auth";
 import { getMembership } from "@/lib/membership";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import { listContentUnits } from "@/lib/content-units";
-import { getInternalOrderUserIds, getOrderStats, isTestMaterialOrder, isInternalOrderEmail } from "@/lib/admin-order-stats";
+import { getInternalOrderUserIds, getOrderStats, getTestOrderUserIds, isInternalOrderEmail } from "@/lib/admin-order-stats";
 import { materialBundleName } from "@/lib/material-bundles";
 
 export const dynamic = "force-dynamic";
@@ -15,9 +15,10 @@ export async function GET(request: Request) {
   const profile = await getMembership(session.user.id, session.accessToken);
   if (!profile.is_admin) return NextResponse.json({ error: "无权查看订单。" }, { status: 403 });
   const admin = getSupabaseAdmin();
+  let testIds: Set<string>;
   let internalUserIds: Set<string>;
   try {
-    internalUserIds = await getInternalOrderUserIds(admin);
+    [internalUserIds, testIds] = await Promise.all([getInternalOrderUserIds(admin), getTestOrderUserIds(admin)]);
   } catch (error) {
     console.error("Internal order accounts lookup failed", error);
     return NextResponse.json({ error: "订单统计暂时不可用，请稍后重试。" }, { status: 503 });
@@ -35,7 +36,7 @@ export async function GET(request: Request) {
   const [membership, materials, summary] = await Promise.all([
     (paidOnly ? membershipQuery.order("paid_at", { ascending: false, nullsFirst: false }) : membershipQuery).order("created_at", { ascending: false }).limit(orderLimit),
     (paidOnly ? materialsQuery.order("paid_at", { ascending: false, nullsFirst: false }) : materialsQuery).order("created_at", { ascending: false }).limit(orderLimit),
-    getOrderStats(admin, internalUserIds).then((data) => ({ data, error: null })).catch((error: unknown) => ({ data: null, error }))
+    getOrderStats(admin, internalUserIds, testIds).then((data) => ({ data, error: null })).catch((error: unknown) => ({ data: null, error }))
   ]);
   if (membership.error || materials.error || summary.error || !summary.data) {
     console.error("Admin order lookup failed", membership.error || materials.error || summary.error);
@@ -57,6 +58,7 @@ export async function GET(request: Request) {
   const orders = [
     ...(membership.data || []).map((order) => ({
       ...order, kind: "membership",
+      testOrder: testIds.has(order.user_id),
       internal: internalUserIds.has(order.user_id) || isInternalOrderEmail(order.email)
     })),
     ...materialRows.map((order) => ({
@@ -65,7 +67,7 @@ export async function GET(request: Request) {
       kind: order.amount_total === 390 ? "single" : order.amount_total === 490 ? "pair" : "bundle",
       email: emails.get(order.user_id) || null,
       user_id: order.user_id,
-      testOrder: isTestMaterialOrder(order.out_trade_no),
+      testOrder: testIds.has(order.user_id),
       internal: internalUserIds.has(order.user_id),
       first_material: materialBundleName(order.amount_total) || titles.get(order.first_slug) || order.first_slug,
       second_material: order.second_slug ? titles.get(order.second_slug) || order.second_slug : null,
