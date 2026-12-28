@@ -10,6 +10,16 @@ export type PaidOrder = {
   email?: string | null;
 };
 
+// 2026-12-27 资料包支付测试，仅排除指定订单的实收金额。
+const testMaterialOrders = new Set([
+  "XM17983789390960C1EFEE60C50",
+  "XM17983771458118F953132AA0C"
+]);
+
+export function isTestMaterialOrder(orderNumber: string) {
+  return testMaterialOrders.has(orderNumber);
+}
+
 const internalOrderEmails = [
   "1743398170@qq.com",
   "965165971@qq.com",
@@ -125,9 +135,10 @@ export function summarizePaidOrders(membership: PaidOrder[], materials: PaidOrde
   };
   function add(target: OrderStatsGroup, order: PaidOrder) {
     target.orders++;
-    target.revenue += order.amount_total;
+    const revenue = isTestMaterialOrder(order.out_trade_no) ? 0 : order.amount_total;
+    target.revenue += revenue;
     stats.orders++;
-    stats.revenue += order.amount_total;
+    stats.revenue += revenue;
   }
   for (const order of membership) {
     if (!included(order)) continue;

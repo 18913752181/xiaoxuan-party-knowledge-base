@@ -10,6 +10,7 @@ type Order = {
   out_trade_no: string;
   email?: string;
   user_id?: string;
+  testOrder?: boolean;
   internal?: boolean;
   description?: string;
   first_material?: string;
@@ -75,7 +76,7 @@ function OrderSummary({ stats }: { stats: OrderOverview }) {
           ))}
         </dl>
       </div>
-      <p className="mt-3 text-xs leading-relaxed text-neutral-500">与经营分析使用相同统计口径：本月实收按北京时间支付时间统计，累计实收包含部分退款后的留存金额。付费套餐及已支付订单统计排除内部账号和已退款订单，新建订单按创建时间统计。</p>
+      <p className="mt-3 text-xs leading-relaxed text-neutral-500">与经营分析使用相同统计口径：本月实收按北京时间支付时间统计，累计实收包含部分退款后的留存金额。付费套餐及已支付订单统计排除内部账号和已退款订单，测试订单只计笔数，收入为零。新建订单按创建时间统计。</p>
     </section>
   );
 }
@@ -142,6 +143,7 @@ export default function AdminOrdersPage() {
                   <td className="px-4 py-4 font-mono text-xs">{order.out_trade_no}</td>
                   <td className="max-w-[18rem] break-all px-4 py-4">
                     {order.email || order.user_id || "-"}
+                    {order.testOrder ? <p className="mt-1 text-xs text-[#8a6b50]">测试订单 · 不计入收入</p> : null}
                     {order.internal ? <p className="mt-1 text-xs text-[#8a6b50]">内部账号 · 不计入统计</p> : null}
                   </td>
                   <td className="min-w-36 px-4 py-4">

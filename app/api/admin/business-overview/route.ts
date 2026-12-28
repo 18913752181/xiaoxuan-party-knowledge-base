@@ -1,3 +1,4 @@
+import { isTestMaterialOrder } from "@/lib/admin-order-stats";
 import { NextResponse } from "next/server";
 import { withAdmin } from "@/lib/admin-auth";
 import { getInternalOrderUserIds, getPaidOrders, getRefundedMembershipOrders, getRetainedRefundRevenue, refundCentsOf, type PaidOrder } from "@/lib/admin-order-stats";
@@ -59,7 +60,7 @@ export const GET = withAdmin(async (request: Request) => {
         return date >= start && date <= end;
       }).map((event) => event.user_id)).size : null,
       buyers: members ? new Set(members.filter(inPeriod).map((order) => order.user_id)).size : null,
-      revenueCents: orders ? orders.filter(inPeriod).reduce((sum, order) => sum + order.amount_total, 0) : null
+      revenueCents: orders ? orders.filter(order => inPeriod(order) && !isTestMaterialOrder(order.out_trade_no)).reduce((sum, order) => sum + order.amount_total, 0) : null
     };
   }
 
@@ -87,7 +88,7 @@ export const GET = withAdmin(async (request: Request) => {
   }
   const todayTotals = totals(today.date, today.date);
   return NextResponse.json({
-    totalRevenueCents: orders && refunded.status === "fulfilled" ? orders.reduce((sum, order) => sum + order.amount_total, 0) + keptCents : null,
+    totalRevenueCents: orders && refunded.status === "fulfilled" ? orders.reduce((sum, order) => sum + (isTestMaterialOrder(order.out_trade_no) ? 0 : order.amount_total), 0) + keptCents : null,
     totalUsers: users.status === "fulfilled" && !users.value?.error ? users.value?.count ?? null : null,
     today: { ...todayTotals, revenueCents: todayTotals.revenueCents == null || refunded.status !== "fulfilled" ? null : todayTotals.revenueCents - todayRefundCents },
     week: totals(week.date, today.date),
