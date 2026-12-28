@@ -46,12 +46,12 @@ export default function MePage() {
 
   return (
     <section className="mx-auto max-w-5xl px-5 py-10 lg:px-8">
-      <div className="rounded-[2rem] border border-[#ebe5dc] bg-white p-8 shadow-sm">
+      <div className="rounded-[2rem] border border-[#ebe5dc] bg-white px-5 py-7 shadow-sm sm:p-8">
         <div className="flex flex-wrap items-center gap-4">
           <ProfileAvatar userId={profile.id} avatarKey={profile.avatar_key} avatarUrl={profile.avatar_url} size={64} />
           <div className="min-w-0 flex-1">
             <h1 className="break-words text-2xl font-semibold text-brand-ink">{profile.nickname || "小宣用户"}</h1>
-            <div className="mt-2 flex min-h-7 flex-wrap items-center gap-x-3 gap-y-1 text-sm text-neutral-500" aria-live="polite">
+            <div className="mt-2 flex min-h-7 flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-neutral-500 sm:gap-x-3 sm:text-sm" aria-live="polite">
               {!access ? (
                 result?.error ? <span>会员状态暂不可用</span> : (
                   <span className="h-6 w-32 rounded-lg bg-[#f3f1ec]" role="status" aria-label="正在读取会员状态" />
@@ -59,7 +59,7 @@ export default function MePage() {
               ) : access.memberActive ? (
                 <>
                   <span className={annual
-                    ? "inline-flex h-7 items-center rounded-lg border border-[#e7b53d] bg-gradient-to-r from-[#ffe69a] to-[#ffcf50] px-3 font-semibold tracking-wide text-[#654000]"
+                    ? "inline-flex h-7 shrink-0 items-center rounded-[7px] border border-[#c5a978] bg-gradient-to-br from-[#252135] to-[#120e21] px-3 text-[13px] font-semibold tracking-[0.06em] text-[#f7dfb6]"
                     : "font-medium text-neutral-700"}>
                     {planName}
                   </span>
