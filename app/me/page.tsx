@@ -16,11 +16,10 @@ export default function MePage() {
 
   const result = useMaterialAccess();
   const access = result?.access;
-  const planName = access?.planCode === "monthly" ? "月卡会员" : access?.planCode === "quarterly" ? "季卡会员" : access?.planCode === "annual" ? "年卡会员" : "付费会员";
-  const memberActive = access?.memberActive ?? Boolean(
-    profile?.member_status === "member" && profile.member_expires_at &&
-    profile.member_expires_at >= new Date().toISOString().slice(0, 10)
-  );
+  const annual = access?.memberActive && access.planCode === "annual";
+  const planName = access?.planCode === "monthly" ? "月卡会员"
+    : access?.planCode === "quarterly" ? "季卡会员"
+    : annual ? "年费会员" : "付费会员";
 
   if (loading) return <section className="mx-auto max-w-5xl px-5 py-12 text-neutral-600">正在读取账号信息...</section>;
 
@@ -51,10 +50,25 @@ export default function MePage() {
         <div className="flex flex-wrap items-center gap-4">
           <ProfileAvatar userId={profile.id} avatarKey={profile.avatar_key} avatarUrl={profile.avatar_url} size={64} />
           <div className="min-w-0 flex-1">
-            <h1 className="text-2xl font-semibold text-brand-ink">{profile.nickname || "小宣用户"}</h1>
-            <p className={`mt-2 text-sm ${memberActive ? "text-neutral-400" : "text-neutral-500"}`}>
-              {memberActive ? `${planName} · 有效期至 ${profile.member_expires_at}` : `普通会员 · ${maskAccountEmail(profile.email) || "已登录"}`}
-            </p>
+            <h1 className="break-words text-2xl font-semibold text-brand-ink">{profile.nickname || "小宣用户"}</h1>
+            <div className="mt-2 flex min-h-7 flex-wrap items-center gap-x-3 gap-y-1 text-sm text-neutral-500" aria-live="polite">
+              {!access ? (
+                result?.error ? <span>会员状态暂不可用</span> : (
+                  <span className="h-6 w-32 rounded-lg bg-[#f3f1ec]" role="status" aria-label="正在读取会员状态" />
+                )
+              ) : access.memberActive ? (
+                <>
+                  <span className={annual
+                    ? "inline-flex h-7 items-center rounded-lg border border-[#e7b53d] bg-gradient-to-r from-[#ffe69a] to-[#ffcf50] px-3 font-semibold tracking-wide text-[#654000]"
+                    : "font-medium text-neutral-700"}>
+                    {planName}
+                  </span>
+                  {profile.member_expires_at && <span>有效期至 {profile.member_expires_at}</span>}
+                </>
+              ) : (
+                <span>普通会员 · {maskAccountEmail(profile.email) || "已登录"}</span>
+              )}
+            </div>
           </div>
         </div>
         {result?.error ? <p className="mt-4 text-sm text-brand-red">{result.error}</p> : null}
