@@ -10,6 +10,7 @@ type Order = {
   out_trade_no: string;
   email?: string;
   user_id?: string;
+  offline?: boolean;
   testOrder?: boolean;
   internal?: boolean;
   description?: string;
@@ -142,7 +143,7 @@ export default function AdminOrdersPage() {
                 <tr key={order.kind + ":" + order.id} className={order.status === "paid" ? "bg-[#f5faf6]" : ""}>
                   <td className="px-4 py-4 font-mono text-xs">{order.out_trade_no}</td>
                   <td className="max-w-[18rem] break-all px-4 py-4">
-                    {order.email || order.user_id || "-"}
+                    {order.offline ? "线下收款" : order.email || order.user_id || "-"}
                     {order.testOrder ? <p className="mt-1 text-xs text-[#8a6b50]">测试订单 · 不计入收入</p> : null}
                     {order.internal ? <p className="mt-1 text-xs text-[#8a6b50]">内部账号 · 不计入统计</p> : null}
                   </td>

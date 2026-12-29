@@ -49,10 +49,10 @@ async function download(request: Request, bundleRequest: boolean) {
     if (bundleRequest && order !== null) {
       if (!isMaterialPurchaseOrder(order)) return error("订单无效。", 400);
       const result = await getSupabaseAdmin().from("material_purchase_orders")
-        .select("bundle_slugs,amount_total").eq("user_id", userId)
+        .select("bundle_slugs,amount_total,bundle_key").eq("user_id", userId)
         .eq("out_trade_no", order).eq("status", "paid").maybeSingle();
       if (result.error) throw result.error;
-      const name = materialBundleName(result.data?.amount_total);
+      const name = materialBundleName(result.data?.amount_total, result.data?.bundle_key);
       if (!name || !result.data?.bundle_slugs?.length) return error("没有此资料包的下载权限。", 403);
       body = { slugs: result.data.bundle_slugs };
       nameOfZip = name + ".zip";

@@ -1,3 +1,4 @@
+import { getOfflineOrders } from "@/lib/offline-orders";
 import { NextResponse } from "next/server";
 import { applyAuthCookies, getServerSession } from "@/lib/server-auth";
 import { getMembership } from "@/lib/membership";
@@ -27,7 +28,7 @@ export async function GET(request: Request) {
   let membershipQuery = admin.from("membership_orders")
     .select("id,out_trade_no,user_id,email,description,amount_total,status,wechat_transaction_id,paid_at,member_expires_at,created_at");
   let materialsQuery = admin.from("material_purchase_orders")
-    .select("out_trade_no,user_id,first_slug,second_slug,amount_total,status,transaction_id,paid_at,created_at");
+    .select("out_trade_no,user_id,first_slug,second_slug,bundle_key,amount_total,status,transaction_id,paid_at,created_at");
   if (paidOnly) {
     membershipQuery = membershipQuery.eq("status", "paid");
     materialsQuery = materialsQuery.eq("status", "paid");
@@ -55,7 +56,11 @@ export async function GET(request: Request) {
   ]);
   const titles = new Map(units.map((unit) => [unit.slug, unit.meta.title]));
   const emails = new Map(profileResults.flatMap(({ data }) => (data || []).map((user) => [user.id, user.email] as const)));
+  const offline = await getOfflineOrders();
   const orders = [
+    ...offline.map(order => ({ ...order, id: order.out_trade_no, kind: "bundle", status: "paid",
+      first_material: materialBundleName(order.amount_total, order.bundle_key),
+      created_at: order.paid_at, offline: true, email: null, internal: false, testOrder: false })),
     ...(membership.data || []).map((order) => ({
       ...order, kind: "membership",
       testOrder: testIds.has(order.user_id),
@@ -69,7 +74,7 @@ export async function GET(request: Request) {
       user_id: order.user_id,
       testOrder: testIds.has(order.user_id),
       internal: internalUserIds.has(order.user_id),
-      first_material: materialBundleName(order.amount_total) || titles.get(order.first_slug) || order.first_slug,
+      first_material: materialBundleName(order.amount_total, order.bundle_key) || titles.get(order.first_slug) || order.first_slug,
       second_material: order.second_slug ? titles.get(order.second_slug) || order.second_slug : null,
       amount_total: order.amount_total,
       status: order.status,

@@ -1,3 +1,4 @@
+import { getOfflineOrders } from "./offline-orders";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { beijingMonthRange } from "@/lib/beijing-month";
 
@@ -66,7 +67,10 @@ export async function getPaidOrders(
 ) {
   const columns = "out_trade_no,user_id,paid_at,amount_total" +
     (table === "membership_orders" ? ",email,plan_code" : "");
-  const rows: PaidOrder[] = [];
+  const rows: PaidOrder[] = table === "material_purchase_orders"
+    ? (await getOfflineOrders()).filter(order => Date.parse(order.paid_at) <= Date.parse(end)
+      && (!start || Date.parse(order.paid_at) >= Date.parse(start)))
+    : [];
   let cursor = "";
   const pageSize = 500;
   for (;;) {
@@ -177,7 +181,11 @@ async function countOrders(
   if (month) query = query.gte("created_at", month.start).lt("created_at", month.end);
   const { count, error } = await query;
   if (error) throw error;
-  return count ?? 0;
+  const offlineCount = table === "material_purchase_orders"
+    ? (await getOfflineOrders()).filter(order => !month || (Date.parse(order.paid_at) >= Date.parse(month.start)
+      && Date.parse(order.paid_at) < Date.parse(month.end))).length
+    : 0;
+  return (count ?? 0) + offlineCount;
 }
 
 export async function getOrderStats(admin: SupabaseClient, internalUserIds?: ReadonlySet<string>, testIds?: ReadonlySet<string>): Promise<OrderOverview> {
