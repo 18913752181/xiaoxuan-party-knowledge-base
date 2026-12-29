@@ -1,5 +1,6 @@
 "use client";
 
+import { cleanMaterialTitle } from "@/lib/material-title";
 import Link from "next/link";
 import { Section } from "@/components/admin/MaterialEditSection";
 import { useEffect, useMemo, useState, type InputHTMLAttributes } from "react";
@@ -49,7 +50,7 @@ const emptyForm = {
 };
 
 const splitList = (value = "") => value.split(/[,，、\n]/).map((item) => item.trim()).filter(Boolean);
-const titleFromFileName = (fileName = "") => fileName.replace(/\.(docx?|xlsx?|pdf|pptx?)$/i, "").trim();
+const titleFromFileName = (fileName = "") => cleanMaterialTitle(fileName.replace(/\.(docx?|xlsx?|pdf|pptx?)$/i, ""));
 const supportedFilePattern = /\.(docx?|xlsx?|pdf|pptx?)$/i;
 
 type FileSystemEntryLike = {
@@ -316,7 +317,7 @@ function NewMaterialForm({ draftId }: { draftId: string }) {
     for (let index = 0; index < files.length; index += 1) {
       const item = files[index];
       const file = item.file;
-      const title = isBatch ? titleFromFileName(file.name) : form.title.trim();
+      const title = isBatch ? titleFromFileName(file.name) : cleanMaterialTitle(form.title);
       setStatus(`正在上传 ${index + 1}/${files.length}：${item.relativePath}`);
       try {
         const body = new FormData();

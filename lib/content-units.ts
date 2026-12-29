@@ -1,3 +1,4 @@
+import { cleanMaterialTitle } from "@/lib/material-title";
 import path from "path";
 import { mkdir, readFile, readdir, rename, rm, stat, writeFile } from "fs/promises";
 import { randomUUID } from "crypto";
@@ -294,7 +295,7 @@ export const normalizeMaterialPointsCost = (value: unknown, fallback = 1) => {
 const normalizeMeta = (meta: Partial<ContentUnitMeta>, dir: string): ContentUnitMeta => {
   const slug = meta.slug || path.basename(dir);
   const category = meta.category || path.basename(path.dirname(dir));
-  const title = meta.title || slug;
+  const title = cleanMaterialTitle(meta.title || slug);
   const originalDate = meta.createdAt || (slug.match(/^\d{4}-\d{2}-\d{2}/)?.[0] ? `${slug.slice(0, 10)}T00:00:00.000Z` : "1970-01-01T00:00:00.000Z");
   return {
     title,
@@ -341,7 +342,7 @@ const normalizeRelated = (value: unknown): RelatedMap => {
 const normalizeNetwork = (value: unknown, meta: ContentUnitMeta, related: RelatedMap): NetworkMap => {
   const data = value && typeof value === "object" ? (value as Partial<NetworkMap>) : {};
   return {
-    nodeTitle: data.nodeTitle || meta.title,
+    nodeTitle: cleanMaterialTitle(data.nodeTitle || meta.title),
     topic: data.topic || meta.topic,
     stage: data.stage || meta.stage,
     keywords: normalizeList(data.keywords).length ? normalizeList(data.keywords) : meta.tags,
@@ -490,7 +491,7 @@ export async function getContentUnitBySlug(slug: string, options: ListOptions = 
 
 export async function createContentUnit(input: GenerateInput) {
   const now = new Date().toISOString();
-  const title = input.title.trim();
+  const title = cleanMaterialTitle(input.title);
   const category = safeFileName(input.category || input.topic || "未分类");
   const topic = input.topic || category;
   const folderPath = normalizeFolderPath(input.folderPath);
@@ -549,7 +550,7 @@ export async function createContentUnit(input: GenerateInput) {
 
   const network = normalizeNetwork({}, meta, relatedMap);
   const seo = {
-    seoTitle: input.seoTitle || title,
+    seoTitle: cleanMaterialTitle(input.seoTitle || title),
     seoDescription: input.seoDescription || summary,
     seoKeywords: input.seoKeywords?.length ? input.seoKeywords : tags,
   };
@@ -608,7 +609,7 @@ export async function updateContentUnit(slug: string, input: Partial<GenerateInp
     const tags = input.tags?.length ? input.tags : unit.tags;
     const meta: ContentUnitMeta = {
       ...unit.meta,
-      title: input.title || unit.meta.title,
+      title: cleanMaterialTitle(input.title || unit.meta.title),
       category: input.category || unit.meta.category,
       topic: input.topic || unit.meta.topic,
       folderPath: input.folderPath === undefined ? unit.meta.folderPath : normalizeFolderPath(input.folderPath),
@@ -643,7 +644,7 @@ export async function updateContentUnit(slug: string, input: Partial<GenerateInp
     await writeJson(path.join(unit.dir, "related.json"), relatedMap);
     await writeJson(path.join(unit.dir, "network.json"), network);
     await writeJson(path.join(unit.dir, "seo.json"), {
-      seoTitle: input.seoTitle || unit.seo.seoTitle || meta.title,
+      seoTitle: cleanMaterialTitle(input.seoTitle || unit.seo.seoTitle || meta.title),
       seoDescription: input.seoDescription || unit.seo.seoDescription || meta.summary,
       seoKeywords: input.seoKeywords?.length ? input.seoKeywords : unit.seo.seoKeywords || tags,
     });

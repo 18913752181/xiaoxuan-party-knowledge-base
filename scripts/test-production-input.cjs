@@ -57,7 +57,7 @@ async function testDocumentAndService() {
   try {
     process.chdir(temporary);
     const service = load("lib/production/service.ts", {
-      "../content-units": {}, "../topics": { listTopics: async () => ["支部建设", "换届选举"] },
+      "../material-title": load("lib/material-title.ts"), "../content-units": {}, "../topics": { listTopics: async () => ["支部建设", "换届选举"] },
       "./db": {}, "./types": types, "./extract": extract, "./document": document, "./deepseek": deepseek
     });
     const previousAiKey = process.env.DEEPSEEK_API_KEY;

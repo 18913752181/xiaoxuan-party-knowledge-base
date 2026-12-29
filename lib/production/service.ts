@@ -1,3 +1,4 @@
+import { cleanMaterialTitle } from "../material-title";
 import { createHash, randomUUID } from "node:crypto";
 import { mkdir, readFile, rename, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
@@ -37,7 +38,7 @@ export async function importResource(db: ProductionDb, body: Record<string, unkn
   const source = (await db.rows<Source>("production_sources", { id: "eq." + String(body.source_id) }))[0];
   if (!source) throw new Error("来源不存在");
   const url = canonicalUrl(String(body.url || ""), source.hosts);
-  const title = String(body.title || "").trim().slice(0, 180);
+  const title = cleanMaterialTitle(String(body.title || "")).slice(0, 180);
   const summary = String(body.summary || "").trim().slice(0, 500);
   if (!title) throw new Error("请填写资源真实标题");
   const settings = (await db.rows<Settings>("production_settings"))[0];
@@ -57,7 +58,7 @@ export async function prepareMaterial(db: ProductionDb, body: Record<string, unk
   if (source.length > 100_000) throw new Error("资料内容不能超过 10 万字");
   const lines = source.split("\n");
   const firstLine = lines.findIndex((line) => line.trim());
-  const title = cleanMaterialText(firstLine >= 0 ? lines[firstLine] : "").replace(/^(?:资料)?标题[：:]/, "");
+  const title = cleanMaterialTitle(cleanMaterialText(firstLine >= 0 ? lines[firstLine] : "").replace(/^(?:资料)?标题[：:]/, ""));
   const content = firstLine >= 0 ? cleanMaterialText(lines.slice(firstLine + 1).join("\n")) : "";
   if (title.length < 2 || title.length > 180) throw new Error("第一行须填写 2 到 180 个字的资料标题");
   if (!content) throw new Error("请从标题下一行开始填写资料正文");
@@ -138,7 +139,7 @@ export async function editCandidate(db: ProductionDb, item: Candidate, changes: 
   for (const key of allowed) {
     if (changes[key] === undefined) continue;
     if (typeof changes[key] !== "string") throw new Error("字段格式无效");
-    clean[key] = changes[key].trim();
+    clean[key] = key === "title" ? cleanMaterialTitle(changes[key]) : changes[key].trim();
     if (clean[key].length > (key === "title" ? 180 : key === "summary" ? 600 : 3000)) throw new Error("字段过长");
   }
   if (clean.title === "") throw new Error("标题不能为空");

@@ -1,3 +1,4 @@
+import { cleanMaterialTitle } from "@/lib/material-title";
 import { NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
 import { createHash, randomUUID } from "node:crypto";
@@ -28,7 +29,7 @@ export async function POST(request: Request) {
   if (!check.ok) return check.response;
 
   const formData = await request.formData();
-  const title = String(formData.get("title") || "").trim();
+  const title = cleanMaterialTitle(String(formData.get("title") || ""));
   const topic = String(formData.get("topic") || "").trim();
   const category = String(formData.get("category") || topic || "").trim();
   const file = formData.get("file");

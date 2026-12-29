@@ -1,3 +1,4 @@
+import { cleanMaterialTitle } from "@/lib/material-title";
 import { NextResponse } from "next/server";
 import { createContentUnit } from "@/lib/content-units";
 import { listTopics } from "@/lib/topics";
@@ -11,7 +12,7 @@ export async function POST(request: Request) {
   if (!check.ok) return check.response;
 
   const payload = await request.json();
-  const title = String(payload.title || "").trim();
+  const title = cleanMaterialTitle(String(payload.title || ""));
   const topic = String(payload.topic || payload.category || "").trim();
   const category = String(payload.category || topic || "").trim();
   const content = String(payload.content || payload.body || "").trim();
