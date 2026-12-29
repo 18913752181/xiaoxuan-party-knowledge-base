@@ -49,6 +49,8 @@ export default function MaterialPurchaseCheckout({ material, hasPreview = false,
   const page = "/membership/materials?slug=" + encodeURIComponent(slug);
   const endpoint = "/api/payments/materials?slug=" + encodeURIComponent(slug);
   const [plan, setPlan] = useState<Plan>(bundlePreview ? "bundle" : "annual");
+  const [previousPlan, setPreviousPlan] = useState<Plan>(bundlePreview ? "bundle" : "single");
+  const annualPanel = useRef<HTMLDivElement>(null);
   const bundleLive = bundlePreview?.live === true;
   const login = "/login?redirect=" + encodeURIComponent(page + "&plan=" + plan);
   const [access, setAccess] = useState<Access | null>(null);
@@ -73,6 +75,7 @@ export default function MaterialPurchaseCheckout({ material, hasPreview = false,
     const ctrl = new AbortController();
     const params = new URLSearchParams(location.search);
     const requestedPlan = params.get("plan");
+    if (requestedPlan === "annual") setPlan("annual");
     if (requestedPlan === "single" || requestedPlan === "pair") setPlan(requestedPlan);
     if (params.get("jsapi") === "error") setMessage("微信授权未完成，请重试。");
     fetch(endpoint, { signal: ctrl.signal, cache: "no-store" })
@@ -82,6 +85,9 @@ export default function MaterialPurchaseCheckout({ material, hasPreview = false,
         const data: Access = await response.json();
         if (ctrl.signal.aborted) return;
         setAccess(data);
+        if (requestedPlan !== "annual" && (data.allowed || data.remaining > 0)) {
+          setPlan(current => current === "annual" ? "single" : current);
+        }
         if (data.pendingOrder && !data.allowed) {
           setAnnualOrder(false);
           setAnnualResume(null);
@@ -189,7 +195,7 @@ export default function MaterialPurchaseCheckout({ material, hasPreview = false,
     inFlight.current = true;
     setBusy(true); setMessage("");
     try {
-      const annual = !bundleLive && plan === "annual";
+      const annual = plan === "annual";
       const jsapi = access.jsapi && /MicroMessenger/i.test(navigator.userAgent);
       const url = annual
         ? (jsapi ? "/api/payments/wechat/jsapi/orders" : "/api/payments/wechat/orders")
@@ -293,6 +299,16 @@ export default function MaterialPurchaseCheckout({ material, hasPreview = false,
       + "已付资料费 ¥" + (credit.discount / 100).toFixed(2)
     : "";
 
+  const annualSelected = plan === "annual" && !order && !access?.memberDownload;
+  const showAnnualLink = !order && !access?.memberDownload && (bundleLive || (!purchasing && credit));
+
+  function expandAnnual() {
+    setPreviousPlan(plan === "annual" ? "single" : plan);
+    setPlan("annual");
+    setMessage("");
+    requestAnimationFrame(() => annualPanel.current?.scrollIntoView({ block: "center" }));
+  }
+
   const pendingOption = options.find(item => item[0] === plan);
 
   return (
@@ -302,12 +318,18 @@ export default function MaterialPurchaseCheckout({ material, hasPreview = false,
         {hasPreview ? <MaterialPurchasePreview key={slug} slug={slug} /> : null}
         {!access?.memberDownload && hasPreview && (
           <div className="mt-3 rounded-xl bg-[#fff9ec] px-4 py-3 text-sm leading-6 text-[#75562b]">
-            <p>年卡会员无需下载，可在线预览全文。</p>
-            {!credit && <Link className="font-semibold underline underline-offset-4" href="/membership/payment">查看年卡权益</Link>}
+            <p className="flex items-start gap-2">
+              <svg aria-hidden="true" viewBox="0 0 24 24" className="mt-1 h-4 w-4 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.8">
+                <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z" />
+                <circle cx="12" cy="12" r="3" />
+              </svg>
+              <span>年卡会员无需下载，可在线预览全文。</span>
+            </p>
+            {!credit && !annualSelected && !order && (guest || access) && <button type="button" disabled={busy} className="font-semibold underline underline-offset-4" onClick={expandAnnual}>查看年卡权益</button>}
           </div>
         )}
         <h1 className="mt-5 text-base font-semibold">{material.title}</h1>
-        {purchasing || (bundlePreview && !bundleLive) ? <>
+        {!annualSelected && (purchasing || (bundlePreview && !bundleLive)) ? <>
           <fieldset className="mt-7 grid min-w-0 gap-3">
             <legend className="mb-3 text-base font-semibold">选择获取方式</legend>
             {options.map(([key, title, detail, amount]) => (
@@ -321,16 +343,9 @@ export default function MaterialPurchaseCheckout({ material, hasPreview = false,
               </label>
             ))}
           </fieldset>
-          {plan === "annual" ? <div className="mt-4 border-l-2 border-[#b8dcc4] pl-4 text-xs leading-5 text-neutral-500">
-            <ul className="space-y-1.5">
-              {["会员范围内资料免费下载", "持续获取新增会员资料", "覆盖全年常见实务工作场景"].map((item) => (
-                <li key={item} className="flex items-center gap-2"><span aria-hidden="true">✓</span>{item}</li>
-              ))}
-            </ul>
-          </div> : null}
           {bundlePreview && !bundleLive ? <p className="mt-3 text-sm">资料包购买预览</p> : guest ? <Link href={login} className={button + " block text-center"}>登录并获取{plan === "bundle" ? "资料包" : "文档"}</Link> : <button type="button" className={button} disabled={busy} onClick={() => void purchase()}>{busy ? "正在发起支付…" : (plan === "annual" ? "开通年度会员" : plan === "bundle" ? "获取资料包" : "获取文档")}</button>}
         </> : null}
-        {!guest && access?.allowed ? <>
+        {!annualSelected && !guest && access?.allowed ? <>
           {bundleCount ? (
             <button type="button" className={button} disabled={busy} onClick={() => void downloadZip()}>
               {busy ? "正在准备下载…" : "下载资料包 ZIP（" + bundleCount + " 份）"}
@@ -342,17 +357,43 @@ export default function MaterialPurchaseCheckout({ material, hasPreview = false,
           </button>
           {access.remaining > 0 ? <Link href="/library/materials" className="mt-3 block text-sm text-neutral-600">剩余 {access.remaining} 次免费下载机会 · 去选资料</Link> : null}
         </> : null}
-        {!guest && access && !access.allowed && !order && access.remaining > 0 ? (
+        {!annualSelected && !guest && access && !access.allowed && !order && access.remaining > 0 ? (
           <button type="button" className={button} disabled={busy} onClick={() => dialog.current?.showModal()}>使用 1 次免费下载</button>
         ) : null}
-        {credit && !order && (access?.allowed || access?.remaining || bundlePreview) ? (
-          <Link href="/membership/payment" className="mt-4 block rounded-xl border border-[#e0cfaa] bg-[#fff9ec] px-4 py-3 text-[#75562b]">
+        {showAnnualLink && !annualSelected ? (
+          <button type="button" disabled={busy} onClick={expandAnnual} aria-expanded={false}
+            className="mt-4 block w-full rounded-xl border border-[#e0cfaa] bg-[#fff9ec] px-4 py-3 text-left text-[#75562b]">
             <span className="flex flex-wrap items-center justify-between gap-2 text-sm font-semibold">
               <span>开通年度会员</span>
-              <span>实付 ¥{(credit.amountTotal / 100).toFixed(2)}</span>
+              <span>实付 ¥{(access?.quote ? access.quote.amountTotal / 100 : 99).toFixed(2)}</span>
             </span>
-            <span className="mt-1 block text-xs leading-5">{creditText}</span>
-          </Link>
+            {credit && <span className="mt-1 block text-xs leading-5">{creditText}</span>}
+          </button>
+        ) : null}
+        {annualSelected && (guest || access) ? (
+          <div ref={annualPanel} className="mt-7">
+            <div className="mb-3 flex items-center justify-between gap-2">
+              <h2 className="text-base font-semibold">选择获取方式</h2>
+              <button type="button" disabled={busy} className="min-h-11 text-sm text-neutral-600 underline underline-offset-4"
+                onClick={() => setPlan(previousPlan)}>其他获取方式</button>
+            </div>
+            <div className="rounded-xl border border-[#796031] bg-[#fffdf7] p-4 text-sm">
+              <div className="flex items-center justify-between font-semibold">
+                <span>年度会员</span>
+                <span>¥{(access?.quote ? access.quote.amountTotal / 100 : 99).toFixed(2)}／年</span>
+              </div>
+              {credit && <p className="mt-2 text-xs leading-5 text-[#80612e]">{creditText}</p>}
+              <ul className="mt-4 space-y-2 border-t border-[#e0cfaa] pt-3 text-neutral-600">
+                {["在线预览全文", "全站资料下载，重复下载不限次", "新增资料持续更新", "多份资料打包下载 ZIP"].map(item => (
+                  <li key={item} className="flex gap-2"><span aria-hidden="true" className="text-[#796031]">✓</span>{item}</li>
+                ))}
+              </ul>
+            </div>
+            {guest ? <Link href={login} className={button + " block text-center"}>开通年度会员</Link> :
+              <button type="button" className={button} disabled={busy} onClick={() => void purchase()}>
+                {busy ? "正在发起支付…" : "开通年度会员"}
+              </button>}
+          </div>
         ) : null}
         {!guest && order ? <div className="mt-4 text-center">
           {annualOrder && annualAmount !== null && <p className="text-sm">年卡实付 ¥{(annualAmount / 100).toFixed(2)}</p>}

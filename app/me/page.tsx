@@ -54,7 +54,7 @@ export default function MePage() {
             <div className="mt-2 flex min-h-7 flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-neutral-500 sm:gap-x-3 sm:text-sm" aria-live="polite">
               {!access ? (
                 result?.error ? <span>会员状态暂不可用</span> : (
-                  <span className="h-6 w-32 rounded-lg bg-[#f3f1ec]" role="status" aria-label="正在读取会员状态" />
+                  <span className="sr-only" role="status" aria-label="正在读取会员状态" />
                 )
               ) : access.memberActive ? (
                 <>
