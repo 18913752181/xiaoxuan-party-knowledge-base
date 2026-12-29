@@ -335,3 +335,11 @@ body:has(.workbench-home) > footer > div > div:first-child {
   margin-bottom: 0.5rem;
   line-height: 1.8;
 }
+
+body:has([data-loading-screen]) {
+  overflow: hidden;
+}
+
+body:has([data-loading-screen]) nav[aria-label="移动端导航"] {
+  visibility: hidden;
+}

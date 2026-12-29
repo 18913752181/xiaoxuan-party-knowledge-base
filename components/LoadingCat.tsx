@@ -2,7 +2,7 @@ import Image from "next/image";
 
 export default function LoadingCat({ message }: { message: string }) {
   return (
-    <div className="flex flex-col items-center gap-4 px-5 text-center" role="status">
+    <div className="fixed inset-0 z-[200] grid place-items-center bg-white" data-loading-screen role="status" aria-label={message}>
       <Image
         src="/images/typing-cat.webp"
         alt=""
@@ -10,9 +10,8 @@ export default function LoadingCat({ message }: { message: string }) {
         height={142}
         unoptimized
         loading="eager"
-        className="h-auto w-64 max-w-full motion-reduce:hidden"
+        className="h-auto w-32 max-w-full motion-reduce:hidden"
       />
-      <p className="text-sm text-neutral-500">{message}</p>
     </div>
   );
 }
