@@ -634,22 +634,24 @@ function QuestionEntry() {
         {error ? <p className="mt-3 text-sm text-brand-red">{error}</p> : null}
       </section>}
       {publicQuestions.length ? <section className="min-w-0 overflow-hidden rounded-3xl border border-brand-line bg-white p-5 md:p-6" aria-label="答疑区">
-        <div className="flex items-center justify-between gap-3">
-          <h2 className="text-xl font-semibold text-brand-ink">答疑区</h2>
-          {publicQuestions.length > 1 && <div className="flex items-center gap-2 text-sm text-neutral-500">
-            <button type="button" aria-label="上一条答疑" disabled={activeQuestion === 0}
-              onClick={() => showQuestion(activeQuestion - 1)}
-              className="h-10 w-10 rounded-full border border-brand-line text-xl disabled:opacity-30">‹</button>
-            <span aria-live="polite" className="tabular-nums">{activeQuestion + 1} / {publicQuestions.length}</span>
-            <button type="button" aria-label="下一条答疑" disabled={activeQuestion === publicQuestions.length - 1}
-              onClick={() => showQuestion(activeQuestion + 1)}
-              className="h-10 w-10 rounded-full border border-brand-line text-xl disabled:opacity-30">›</button>
-          </div>}
-        </div>
+        <h2 className="text-xl font-semibold text-brand-ink">
+          <Link href={"/questions/" + encodeURIComponent(publicQuestions[activeQuestion].id)}
+            className="inline-flex min-h-10 items-center hover:underline underline-offset-4"
+            aria-label="答疑区，查看当前问答详情">答疑区</Link>
+        </h2>
         <div ref={questionTrack} className="mt-3 flex snap-x snap-mandatory overflow-x-auto overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          tabIndex={0} aria-label="左右滑动或按左右方向键切换问答"
+          onKeyDown={event => {
+            if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+            event.preventDefault();
+            showQuestion(activeQuestion + (event.key === "ArrowLeft" ? -1 : 1));
+          }}
           onScroll={event => {
             const track = event.currentTarget;
-            if (track.clientWidth) setActiveQuestion(Math.round(track.scrollLeft / track.clientWidth));
+            if (track.clientWidth) {
+              const index = Math.round(track.scrollLeft / track.clientWidth);
+              setActiveQuestion(Math.max(0, Math.min(index, publicQuestions.length - 1)));
+            }
           }}>
           {publicQuestions.map(item => (
             <article key={item.id} className="w-full min-w-0 shrink-0 snap-start snap-always break-words">
@@ -657,7 +659,6 @@ function QuestionEntry() {
                 <h3 className="text-sm font-semibold leading-6 text-brand-ink">问：{item.question}</h3>
                 <p className="mt-2 whitespace-pre-wrap text-[13px] leading-[1.8] text-neutral-600">答：{item.answer}</p>
               </div>
-              <Link href={"/questions/" + encodeURIComponent(item.id)} className="mt-2 inline-flex min-h-10 items-center text-xs text-neutral-500 underline underline-offset-4">查看详情和其他回答</Link>
             </article>
           ))}
         </div>
