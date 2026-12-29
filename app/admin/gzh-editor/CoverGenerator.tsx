@@ -6,6 +6,8 @@ export function CoverGenerator({ title, onClose }: { title: string; onClose: () 
   const dialog = useRef<HTMLDialogElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const initial = title === "未命名文章" ? "" : title;
+  const [preview, setPreview] = useState<{ url: string; blob: Blob } | null>(null);
+  const [exportError, setExportError] = useState(false);
   const [text, setText] = useState(initial);
   const [subject, setSubject] = useState("");
   const [scene, setScene] = useState<Scene>(chooseScene(initial));
@@ -37,7 +39,27 @@ export function CoverGenerator({ title, onClose }: { title: string; onClose: () 
   }, [imagePath]);
 
   useEffect(() => {
-    if (art?.getAttribute("src") === imagePath) drawCover(canvas.current!, text, scene, art, subject);
+    setPreview(null);
+    setExportError(false);
+    if (art?.getAttribute("src") !== imagePath) return;
+    const target = canvas.current!;
+    let active = true;
+    let url = "";
+    try {
+      drawCover(target, text, scene, art, subject);
+      target.toBlob(blob => {
+        if (!active) return;
+        if (!blob) return setExportError(true);
+        url = URL.createObjectURL(blob);
+        setPreview({ url, blob });
+      }, "image/png");
+    } catch {
+      setExportError(true);
+    }
+    return () => {
+      active = false;
+      if (url) URL.revokeObjectURL(url);
+    };
   }, [text, scene, art, imagePath, subject]);
 
   async function generate(action: "title" | "cover") {
@@ -81,11 +103,28 @@ export function CoverGenerator({ title, onClose }: { title: string; onClose: () 
     setStatus("");
   }
 
-  function download() {
+  const filename = "小宣同志-" + coverStyles[style] + "-" + text.trim().replace(/[\\/:*?"<>|\s]+/g, "-").slice(0, 80) + ".png";
+
+  async function download() {
+    if (!preview) return;
+    if (/Android|iPhone|iPad|Mobile/i.test(navigator.userAgent) && navigator.share && navigator.canShare) {
+      try {
+        const file = new File([preview.blob], filename, { type: "image/png" });
+        if (navigator.canShare({ files: [file] })) {
+          await navigator.share({ files: [file] });
+          return;
+        }
+      } catch (error) {
+        if (error instanceof DOMException && error.name === "AbortError") return;
+      }
+    }
     const link = document.createElement("a");
-    link.download = "小宣同志-" + coverStyles[style] + "-" + (text.trim().replace(/[\\/:*?"<>|\s]+/g, "-") || scenes[scene]) + ".png";
-    link.href = canvas.current!.toDataURL("image/png");
+    link.download = filename;
+    link.href = preview.url;
+    document.body.appendChild(link);
     link.click();
+    link.remove();
+    setStatus("未保存时，请长按或右键图片保存");
   }
 
   return (
@@ -94,7 +133,9 @@ export function CoverGenerator({ title, onClose }: { title: string; onClose: () 
         <h2 id="cover-heading" className="text-lg font-bold">小宣封面生成器</h2>
         <button type="button" onClick={onClose} className="min-h-10 px-2 text-sm">关闭</button>
       </div>
-      <canvas ref={canvas} width={1800} height={766} aria-label="封面预览" className="mt-3 w-full rounded-lg" />
+      <canvas ref={canvas} width={1800} height={766} hidden />
+      {preview && <img src={preview.url} alt="封面预览，可长按保存" className="mt-3 w-full rounded-lg" />}
+      <p className="mt-2 text-center text-xs text-neutral-500">手机可长按图片保存</p>
       <fieldset className="mt-5">
         <legend className="mb-2 text-sm font-medium">封面风格</legend>
         <div className="grid grid-cols-2 gap-3">
@@ -131,8 +172,8 @@ export function CoverGenerator({ title, onClose }: { title: string; onClose: () 
         className="mt-2 w-full resize-none rounded-lg border border-[#d1dcd5] p-3 text-base disabled:bg-gray-100" />
       <p className="text-xs text-[#566b64]">仅修改封面，建议用两行短标题</p>
       <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
-        <span role="status" className="text-sm text-[#566b64]">{artError ? "插画加载失败，请重试" : status || "PNG · 1800 × 766"}</span>
-        <button type="button" disabled={art?.getAttribute("src") !== imagePath || !text.trim()} onClick={download}
+        <span role="status" className="text-sm text-[#566b64]">{artError ? "插画加载失败，请重试" : exportError ? "生成失败，请重新选择插画" : status || "PNG · 1800 × 766"}</span>
+        <button type="button" disabled={!preview || !text.trim()} onClick={download}
           className="min-h-11 rounded-lg bg-[#286b60] px-6 text-sm font-semibold text-white disabled:opacity-45">下载封面</button>
       </div>
     </dialog>
