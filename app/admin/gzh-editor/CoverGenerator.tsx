@@ -6,7 +6,8 @@ export function CoverGenerator({ title, onClose }: { title: string; onClose: () 
   const dialog = useRef<HTMLDialogElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const initial = title === "未命名文章" ? "" : title;
-  const [text, setText] = useState(initial.slice(0, 36));
+  const [text, setText] = useState(initial);
+  const [subject, setSubject] = useState("");
   const [scene, setScene] = useState<Scene>(chooseScene(initial));
   const [style, setStyle] = useState<CoverStyle>("study");
   const imagePath = coverImage(scene, style);
@@ -36,35 +37,44 @@ export function CoverGenerator({ title, onClose }: { title: string; onClose: () 
   }, [imagePath]);
 
   useEffect(() => {
-    if (art?.getAttribute("src") === imagePath) drawCover(canvas.current!, text, scene, art);
-  }, [text, scene, art, imagePath]);
+    if (art?.getAttribute("src") === imagePath) drawCover(canvas.current!, text, scene, art, subject);
+  }, [text, scene, art, imagePath, subject]);
 
-  async function generate(input: string) {
+  async function generate(action: "title" | "cover") {
     pending.current?.abort();
     const controller = new AbortController();
     pending.current = controller;
-    setScene(chooseScene(input));
-    setStatus("DeepSeek 正在优化封面…");
+    setStatus(action === "title" ? "正在优化标题…" : "正在匹配配图…");
     try {
       const response = await fetch("/api/admin/gzh-cover", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ title: input }), signal: controller.signal
+        body: JSON.stringify({ title: text.trim(), action, previous: scene }), signal: controller.signal
       });
       const result = await response.json();
       if (controller.signal.aborted) return;
       if (result.mode !== "deepseek") throw new Error();
-      setText(result.title);
-      setScene(result.scene);
-      setStatus("已根据标题优化");
+      if (action === "title") {
+        setText(result.title);
+        setStatus("标题已优化，可手动修改");
+      } else {
+        setScene(result.scene);
+        setSubject(result.subject);
+        setStatus("已按标题匹配配图");
+      }
     } catch {
-      if (!controller.signal.aborted) setStatus("已使用本地排版");
+      if (!controller.signal.aborted) {
+        if (action === "cover") {
+          setScene(chooseScene(text));
+          setSubject("");
+          setStatus("已按本地规则匹配配图");
+        } else setStatus("AI 暂不可用，已保留原题");
+      }
     }
   }
 
   useEffect(() => {
-    if (initial) void generate(initial);
     return () => pending.current?.abort();
-  }, [initial]);
+  }, []);
 
   function stopSuggestion() {
     pending.current?.abort();
@@ -96,27 +106,30 @@ export function CoverGenerator({ title, onClose }: { title: string; onClose: () 
             </button>
           ))}
         </div>
-        {(scene === "ledger" || scene === "list") && <p className="mt-2 text-xs text-[#566b64]">两版共用账本和清单插画</p>}
+        {(scene !== "talk" && scene !== "meeting") && <p className="mt-2 text-xs text-[#566b64]">此场景两版共用插画</p>}
       </fieldset>
-      <fieldset className="mt-5">
-        <legend className="mb-2 text-sm font-medium">场景插画</legend>
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+      <details className="mt-4">
+        <summary className="mb-2 cursor-pointer text-sm font-medium">场景插画 · {scenes[scene]}</summary>
+        <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
           {(Object.keys(scenes) as Scene[]).map(item => (
-            <button key={item} type="button" aria-pressed={scene === item} onClick={() => { stopSuggestion(); setScene(item); }}
+            <button key={item} type="button" aria-pressed={scene === item} onClick={() => { stopSuggestion(); setSubject(""); setScene(item); }}
               className="min-h-11 rounded-lg border border-[#d1dcd5] text-sm aria-pressed:border-[#287874] aria-pressed:bg-[#e7f3ef] aria-pressed:font-bold">
               {scenes[item]}
             </button>
           ))}
         </div>
-      </fieldset>
+      </details>
       <div className="mt-4 flex items-center justify-between text-sm">
         <label htmlFor="cover-title">封面标题</label>
-        <button type="button" className="min-h-10 text-[#286b60]" disabled={!text.trim()} onClick={() => generate(text.trim())}>AI 优化标题和配图</button>
+        <div className="flex gap-2">
+          <button type="button" className="min-h-10 px-2 text-[#286b60]" disabled={!text.trim()} onClick={() => generate("title")}>优化标题</button>
+          <button type="button" className="min-h-10 rounded-lg bg-[#e5f2ed] px-3 font-semibold text-[#286b60]" disabled={!text.trim()} onClick={() => generate("cover")}>优化封面</button>
+        </div>
       </div>
-      <textarea id="cover-title" rows={2} maxLength={36} value={text}
-        onChange={event => { stopSuggestion(); setText(event.target.value); setScene(chooseScene(event.target.value)); }} placeholder="输入短标题，可手动换行"
+      <textarea id="cover-title" rows={2} maxLength={300} value={text}
+        onChange={event => { stopSuggestion(); setText(event.target.value); setSubject(""); }} placeholder="输入短标题，可手动换行"
         className="mt-2 w-full resize-none rounded-lg border border-[#d1dcd5] p-3 text-base disabled:bg-gray-100" />
-      <p className="text-xs text-[#566b64]">{text.length}/36 字 · 仅修改封面，建议用两行短标题</p>
+      <p className="text-xs text-[#566b64]">仅修改封面，建议用两行短标题</p>
       <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
         <span role="status" className="text-sm text-[#566b64]">{artError ? "插画加载失败，请重试" : status || "PNG · 1800 × 766"}</span>
         <button type="button" disabled={art?.getAttribute("src") !== imagePath || !text.trim()} onClick={download}
