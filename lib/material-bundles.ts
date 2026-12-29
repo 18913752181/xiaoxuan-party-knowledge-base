@@ -5,7 +5,9 @@ import { listContentUnits, getContentUnitDownloadFilePath } from "@/lib/content-
 const products = [
   { ...bundles[0], key: "election", amountTotal: 2990 },
   { ...bundles[1], key: "party-development", amountTotal: 3990 },
-  { name: "党组织书记述职资料包", price: "29.90", materials: [], key: "secretary-report", amountTotal: 2990 }
+  { name: "党组织书记述职资料包", price: "29.90", materials: [], key: "secretary-report", amountTotal: 2990 },
+  { name: "民主生活会资料包", price: "39.90", materials: [], key: "democratic-life", amountTotal: 3990 },
+  { name: "组织生活会资料包", price: "29.90", materials: [], key: "organizational-life", amountTotal: 2990 }
 ];
 
 export function materialBundleName(amountTotal: number, key?: string | null) {
