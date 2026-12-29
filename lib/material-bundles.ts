@@ -18,7 +18,7 @@ export async function getMaterialBundle(slug: string) {
   const units = live ? await listContentUnits() : [];
   const topic = units.find(unit => unit.slug === slug)?.meta.topic;
   const product = products.find(bundle => bundle.name === topic + "资料包") ?? products.find(bundle => bundle.materials.some(material => material.slug === slug));
-  if (!product || product.key === "secretary-report") return undefined;
+  if (!product) return undefined;
   const published = units.filter(unit => unit.meta.topic + "资料包" === product.name);
   const slugs = new Set([...product.materials.map(item => item.slug), ...published.map(unit => unit.slug)]);
   return { ...product, live, slugs: Array.from(slugs) };
