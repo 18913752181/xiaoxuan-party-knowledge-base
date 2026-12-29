@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { FormEvent, useEffect, useMemo, useState } from "react";
+import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { downloadMaterialFile, downloadMaterialsAsZip, isAndroidWechat } from "@/lib/download-file";
 import { getArticleSlug, listMyFavorites, toggleFavorite } from "@/lib/favorites";
@@ -585,8 +585,18 @@ function QuestionEntry() {
   const [submitted, setSubmitted] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
-  const [publicQuestions, setPublicQuestions] = useState<Array<{ id: string; question: string }>>([]);
+  const [publicQuestions, setPublicQuestions] = useState<Array<{ id: string; question: string; answer: string }>>([]);
   const [activeQuestion, setActiveQuestion] = useState(0);
+  const questionTrack = useRef<HTMLDivElement>(null);
+
+  function showQuestion(index: number) {
+    const track = questionTrack.current;
+    if (!track) return;
+    track.scrollTo({
+      left: index * track.clientWidth,
+      behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth"
+    });
+  }
 
   useEffect(() => {
     fetch("/api/questions", { cache: "no-store" })
@@ -615,7 +625,7 @@ function QuestionEntry() {
   }
 
   return (
-    <div className="grid gap-5">
+    <div className="grid min-w-0 grid-cols-1 gap-5">
       {submitted ? <section id="submit-question" className="scroll-mt-28 rounded-3xl border border-[#efd5d8] bg-[#fff5f5] p-8 text-center"><div className="mx-auto flex h-11 w-11 items-center justify-center rounded-full bg-brand-red text-lg text-white">✓</div><h2 className="mt-3 text-xl font-semibold text-brand-ink">问题提交成功</h2><p className="mt-2 text-sm text-neutral-500">我们会整理高频需求，持续补充资料。</p></section> : <section id="submit-question" className="scroll-mt-28 rounded-3xl border border-brand-line bg-[#fafbfc] p-5 md:p-6">
         <form onSubmit={submit} className="flex flex-col gap-3 sm:flex-row sm:items-center">
           <textarea id="question-input" name="question" required maxLength={500} aria-label="输入问题" placeholder="输入你遇到的问题或想找的资料" className="min-h-20 min-w-0 flex-1 resize-none rounded-xl border border-brand-line bg-white px-4 py-3 text-sm leading-6 outline-none placeholder:text-neutral-400 focus:border-[#d9a6ac] focus:ring-2 focus:ring-[#f5d8db] sm:min-h-16" />
@@ -623,10 +633,34 @@ function QuestionEntry() {
         </form>
         {error ? <p className="mt-3 text-sm text-brand-red">{error}</p> : null}
       </section>}
-      {publicQuestions.length ? <section className="overflow-hidden rounded-3xl border border-brand-line bg-white p-5 md:p-6">
-        <h2 className="text-xl font-semibold text-brand-ink">答疑区</h2>
-        <Link href={`/questions/${publicQuestions[activeQuestion]?.id}`} className="mt-4 inline-flex max-w-full items-center rounded-2xl bg-[#f1f3f5] px-5 py-4 transition-colors duration-150 hover:bg-neutral-200 active:bg-neutral-200 focus-visible:outline-neutral-500"><h3 className="text-sm font-semibold leading-6 text-brand-ink selection:bg-neutral-200 selection:text-brand-ink">问：{publicQuestions[activeQuestion]?.question}</h3></Link>
-        {publicQuestions.length > 1 ? <div className="mt-4 flex gap-2">{publicQuestions.map((item, index) => <button key={item.id} type="button" onClick={() => setActiveQuestion(index)} aria-label={`查看第${index + 1}个问题`} className={`h-1.5 rounded-full transition-[width,background-color] duration-150 ${index === activeQuestion ? "w-8 bg-brand-red" : "w-3 bg-[#a63e47]/20"}`} />)}</div> : null}
+      {publicQuestions.length ? <section className="min-w-0 overflow-hidden rounded-3xl border border-brand-line bg-white p-5 md:p-6" aria-label="答疑区">
+        <div className="flex items-center justify-between gap-3">
+          <h2 className="text-xl font-semibold text-brand-ink">答疑区</h2>
+          {publicQuestions.length > 1 && <div className="flex items-center gap-2 text-sm text-neutral-500">
+            <button type="button" aria-label="上一条答疑" disabled={activeQuestion === 0}
+              onClick={() => showQuestion(activeQuestion - 1)}
+              className="h-10 w-10 rounded-full border border-brand-line text-xl disabled:opacity-30">‹</button>
+            <span aria-live="polite" className="tabular-nums">{activeQuestion + 1} / {publicQuestions.length}</span>
+            <button type="button" aria-label="下一条答疑" disabled={activeQuestion === publicQuestions.length - 1}
+              onClick={() => showQuestion(activeQuestion + 1)}
+              className="h-10 w-10 rounded-full border border-brand-line text-xl disabled:opacity-30">›</button>
+          </div>}
+        </div>
+        <div ref={questionTrack} className="mt-3 flex snap-x snap-mandatory overflow-x-auto overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          onScroll={event => {
+            const track = event.currentTarget;
+            if (track.clientWidth) setActiveQuestion(Math.round(track.scrollLeft / track.clientWidth));
+          }}>
+          {publicQuestions.map(item => (
+            <article key={item.id} className="w-full min-w-0 shrink-0 snap-start snap-always break-words">
+              <div className="rounded-2xl bg-[#f1f3f5] px-4 py-3">
+                <h3 className="text-sm font-semibold leading-6 text-brand-ink">问：{item.question}</h3>
+                <p className="mt-2 whitespace-pre-wrap text-[13px] leading-[1.8] text-neutral-600">答：{item.answer}</p>
+              </div>
+              <Link href={"/questions/" + encodeURIComponent(item.id)} className="mt-2 inline-flex min-h-10 items-center text-xs text-neutral-500 underline underline-offset-4">查看详情和其他回答</Link>
+            </article>
+          ))}
+        </div>
       </section> : null}
     </div>
   );
