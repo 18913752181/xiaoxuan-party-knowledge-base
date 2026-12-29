@@ -4,6 +4,7 @@ import { usePathname } from "next/navigation";
 import { useEffect } from "react";
 
 const titles: Record<string, string> = {
+  "/admin/notices": "首页公告",
   "/admin": "后台首页",
   "/admin/materials": "资料管理",
   "/admin/new": "新增资料",

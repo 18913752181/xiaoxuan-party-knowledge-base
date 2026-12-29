@@ -56,6 +56,7 @@ function BusinessOverview() {
 const orderKey = "xiaoxuan.admin.home.order";
 
 const links = [
+  { href: "/admin/notices", title: "首页公告", description: "编辑首页滚动公告和站内链接。" },
   {
     href: "/admin/gzh-editor",
     title: "公众号排版",

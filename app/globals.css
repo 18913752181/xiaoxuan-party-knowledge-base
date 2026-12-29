@@ -343,3 +343,18 @@ body:has([data-loading-screen]) {
 body:has([data-loading-screen]) nav[aria-label="移动端导航"] {
   visibility: hidden;
 }
+
+.home-notice-roll {
+  transform: translateY(-100%);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .home-notice-roll {
+    animation: home-notice-slide 520ms var(--xuan-ease-out);
+  }
+}
+
+@keyframes home-notice-slide {
+  from { transform: translateY(0); }
+  to { transform: translateY(-100%); }
+}

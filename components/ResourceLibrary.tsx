@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import HomeNotices from "@/components/HomeNotices";
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { downloadMaterialFile, downloadMaterialsAsZip, isAndroidWechat } from "@/lib/download-file";
@@ -383,6 +384,7 @@ export function ResourceLibrary({
               共有<strong className="text-xl font-semibold leading-none text-amber-700 sm:text-2xl">{formatCount.format(materials.length)}</strong>份优质资料，加入会员免费下载！
             </dd>
           </dl>
+          <HomeNotices />
         </div>
       ) : null}
 
