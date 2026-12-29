@@ -1,5 +1,6 @@
 "use client";
 
+import LoadingCat from "@/components/LoadingCat";
 import Link from "next/link";
 import { FormEvent, useEffect, useState } from "react";
 import { useParams } from "next/navigation";
@@ -20,6 +21,10 @@ export default function QuestionDetailPage() {
       })
       .catch((error) => setMessage(error instanceof Error ? error.message : "读取失败"));
   }, [params.id]);
+
+  if (!question && message === "正在读取问题...") {
+    return <div className="py-20"><LoadingCat message="正在读取问题…" /></div>;
+  }
 
   async function submitAnswer(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();

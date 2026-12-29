@@ -1,5 +1,6 @@
 "use client";
 
+import LoadingCat from "@/components/LoadingCat";
 import { useEffect } from "react";
 import Link from "next/link";
 import { useMaterialAccess } from "@/components/useMaterialAccess";
@@ -21,7 +22,7 @@ export default function MePage() {
     : access?.planCode === "quarterly" ? "季卡会员"
     : annual ? "年费会员" : "付费会员";
 
-  if (loading) return <section className="mx-auto max-w-5xl px-5 py-12 text-neutral-600">正在读取账号信息...</section>;
+  if (loading) return <section className="py-20"><LoadingCat message="正在读取账号信息…" /></section>;
 
   if (!profile) {
     return (

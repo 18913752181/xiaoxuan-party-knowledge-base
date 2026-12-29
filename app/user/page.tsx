@@ -1,5 +1,6 @@
 "use client";
 
+import LoadingCat from "@/components/LoadingCat";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -178,7 +179,7 @@ export default function UserPage() {
         <h1 className="mt-3 text-3xl font-semibold text-brand-ink">当前登录状态</h1>
 
         {state === "loading" ? (
-          <p className="mt-6 text-neutral-600">正在读取当前 session...</p>
+          <div className="mt-6"><LoadingCat message="正在读取账号信息…" /></div>
         ) : null}
 
         {state === "guest" ? (

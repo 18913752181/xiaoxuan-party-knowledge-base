@@ -1,5 +1,6 @@
 "use client";
 
+import LoadingCat from "@/components/LoadingCat";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useState } from "react";
@@ -281,7 +282,7 @@ function SupportPageInner() {
 
 export default function SupportPage() {
   return (
-    <Suspense fallback={<section className="mx-auto max-w-xl px-5 py-12 text-neutral-400">加载中…</section>}>
+    <Suspense fallback={<section className="py-20"><LoadingCat message="正在加载…" /></section>}>
       <SupportPageInner />
     </Suspense>
   );
