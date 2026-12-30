@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useEffect, useRef, useState } from "react";
+import { FormEvent, useEffect, useState } from "react";
 import LoadingCat from "@/components/LoadingCat";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -45,14 +45,12 @@ export default function LoginForm({ modal = false, redirectTo = "", onSuccess }:
   const [inWechat, setInWechat] = useState(false);
   const [method, setMethod] = useState<"wechat" | "email">("wechat");
   const [wechatMode, setWechatMode] = useState<"qr" | "quick">("qr");
-  const [showWechatOptions, setShowWechatOptions] = useState(false);
   const [wechatRedirecting, setWechatRedirecting] = useState(false);
   const [agreementAccepted, setAgreementAccepted] = useState(false);
   const [loading, setLoading] = useState<"send" | "verify" | "logout" | "">("");
   const [countdown, setCountdown] = useState(0);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
-  const profileDialogRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const wechat = /MicroMessenger/i.test(window.navigator.userAgent);
@@ -99,40 +97,6 @@ export default function LoginForm({ modal = false, redirectTo = "", onSuccess }:
     }, 1000);
     return () => window.clearInterval(timer);
   }, [countdown]);
-
-  useEffect(() => {
-    if (!showWechatOptions) return;
-    const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    const frame = requestAnimationFrame(() => profileDialogRef.current?.querySelector<HTMLElement>("button")?.focus());
-
-    function onKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape") {
-        setShowWechatOptions(false);
-        return;
-      }
-      if (event.key !== "Tab" || !profileDialogRef.current) return;
-      const controls = Array.from(profileDialogRef.current.querySelectorAll<HTMLElement>("button:not([disabled]), input:not([disabled]), a[href]"));
-      const first = controls[0];
-      const last = controls[controls.length - 1];
-      if (event.shiftKey && document.activeElement === first) {
-        event.preventDefault();
-        last?.focus();
-      } else if (!event.shiftKey && document.activeElement === last) {
-        event.preventDefault();
-        first?.focus();
-      }
-    }
-
-    document.addEventListener("keydown", onKeyDown);
-    return () => {
-      cancelAnimationFrame(frame);
-      document.removeEventListener("keydown", onKeyDown);
-      document.body.style.overflow = previousOverflow;
-      previousFocus?.focus();
-    };
-  }, [showWechatOptions]);
 
   function requireAgreement() {
     if (agreementAccepted) return true;
@@ -241,19 +205,12 @@ export default function LoginForm({ modal = false, redirectTo = "", onSuccess }:
     router.refresh();
   }
 
-  function startWechatLogin(useWechatProfile: boolean) {
+  function startWechatLogin() {
     setError("");
-    if (!requireAgreement()) {
-      setShowWechatOptions(false);
-      return;
-    }
+    if (!requireAgreement()) return;
     const target = safeRedirectPath(redirectTo || searchParams.get("redirect")) || "/me";
-    const params = new URLSearchParams({ return: target, agreement: "1" });
+    const params = new URLSearchParams({ return: target, agreement: "1", name: "1", avatar: "1" });
     if (!inWechat) params.set("desktop", "1");
-    if (useWechatProfile) {
-      params.set("name", "1");
-      params.set("avatar", "1");
-    }
     setWechatRedirecting(true);
     window.setTimeout(() => {
       window.location.href = `/api/auth/wechat?${params}`;
@@ -306,8 +263,8 @@ export default function LoginForm({ modal = false, redirectTo = "", onSuccess }:
               <div className="text-center">
                 <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-[#07c160] text-white shadow-[0_8px_20px_rgba(7,193,96,0.2)]"><WechatMark className="h-8 w-8" /></span>
                 <h2 className="mt-5 text-xl font-semibold text-brand-ink">使用微信快捷登录</h2>
-                <p className="mt-2 text-sm leading-6 text-neutral-500">{inWechat ? "授权后自动登录或注册小宣资料库" : "点击后前往微信官方页面，扫码即可登录"}</p>
-                <button type="button" onClick={() => { setError(""); setShowWechatOptions(true); }} className="mt-7 flex h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#07c160] font-medium text-white transition hover:bg-[#06ad56] active:scale-[0.99]">
+                <p className="mt-2 text-sm leading-6 text-neutral-500">{inWechat ? "微信授权后自动登录，并显示你的真实昵称和头像" : "点击后前往微信官方页面，扫码即可登录"}</p>
+                <button type="button" onClick={startWechatLogin} className="mt-7 flex h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#07c160] font-medium text-white transition hover:bg-[#06ad56] active:scale-[0.99]">
                   <WechatMark />一键登录
                 </button>
               </div>
@@ -351,31 +308,6 @@ export default function LoginForm({ modal = false, redirectTo = "", onSuccess }:
         </>
       )}
 
-      {showWechatOptions ? (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-neutral-950/35 p-5" onMouseDown={(event) => { if (event.target === event.currentTarget) setShowWechatOptions(false); }}>
-          <div ref={profileDialogRef} role="dialog" aria-modal="true" aria-labelledby="wechat-profile-title" className="w-full max-w-sm rounded-2xl border border-brand-line bg-white p-6 shadow-2xl">
-            <div className="flex items-start justify-between gap-4">
-              <div>
-                <p className="text-sm text-neutral-500">小宣资料库 申请使用</p>
-                <h2 id="wechat-profile-title" className="mt-2 text-xl font-semibold text-brand-ink">你的昵称、头像</h2>
-              </div>
-              <button type="button" aria-label="关闭昵称头像选择" onClick={() => setShowWechatOptions(false)} className="flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full text-2xl font-light text-neutral-500 transition hover:bg-brand-gray hover:text-brand-ink">×</button>
-            </div>
-            <div className="mt-6 flex items-center gap-3 rounded-xl border border-brand-line px-4 py-3">
-              <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[#07c160] text-white"><WechatMark className="h-7 w-7" /></span>
-              <div>
-                <p className="text-sm font-medium text-neutral-700">微信用户</p>
-                <p className="mt-0.5 text-xs leading-5 text-neutral-500">允许后使用你的微信昵称、头像</p>
-              </div>
-            </div>
-            <p className="mt-3 text-xs leading-5 text-neutral-500">允许后使用你的微信昵称、头像。拒绝将使用默认昵称、头像登录。</p>
-            <div className="mt-6 grid grid-cols-2 gap-3">
-              <button type="button" onClick={() => startWechatLogin(true)} className="h-11 cursor-pointer rounded-xl bg-[#07c160] px-4 text-sm font-medium text-white transition hover:bg-[#06ad56]">允许</button>
-              <button type="button" onClick={() => startWechatLogin(false)} className="h-11 cursor-pointer rounded-xl bg-brand-gray px-4 text-sm font-medium text-neutral-600 transition hover:bg-neutral-100">拒绝</button>
-            </div>
-          </div>
-        </div>
-      ) : null}
       {wechatRedirecting ? <WechatRedirectOverlay /> : null}
     </section>
   );

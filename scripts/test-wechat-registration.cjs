@@ -63,7 +63,7 @@ async function main() {
       } },
       from: () => ({
         select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: null }) }) }),
-        upsert: async (payload) => { upsert = payload; }
+        upsert: async (payload) => { upsert = payload; return { error: null }; }
       })
     }) }
   });
@@ -109,7 +109,16 @@ async function main() {
   const before = loginCalls;
   await complete("incorrect");
   assert.equal(loginCalls, before, "An invalid OAuth state cannot log in");
-  console.log("PASS: independent opt-ins, fallback defaults, verified callback, and existing profile preservation");
+
+  const quickForm = fs.readFileSync(path.join(__dirname, "../app/login/LoginForm.tsx"), "utf8");
+  assert.doesNotMatch(quickForm, /showWechatOptions|profileDialogRef|startWechatLogin\((?:true|false)\)/, "The custom pre-authorization profile dialog is removed");
+  assert.match(quickForm, /new URLSearchParams\(\{ return: target, agreement: "1", name: "1", avatar: "1" \}\)/, "Quick login always requests the real WeChat nickname and avatar");
+  assert.match(quickForm, /onClick=\{startWechatLogin\}/);
+  assert.match(quickForm, /真实昵称和头像/);
+  const callbackSource = fs.readFileSync(path.join(__dirname, "../app/api/auth/wechat/callback/route.ts"), "utf8");
+  assert.doesNotMatch(callbackSource, /取消勾选昵称和头像/);
+  assert.match(callbackSource, /重新点击一键登录/);
+  console.log("PASS: direct quick authorization, real profile sync, verified callback, and existing profile preservation");
 }
 
 main().catch((error) => { console.error(error); process.exitCode = 1; });

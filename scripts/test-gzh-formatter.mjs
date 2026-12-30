@@ -13,9 +13,11 @@ const { formatGzhArticle, GZH_LAYOUTS, getGzhColors } = await import(`data:text/
 const occurrences = (value, search) => value.split(search).length - 1;
 const textOf = (html) => html.replace(/<[^>]+>/g, "");
 
-assert.equal(GZH_LAYOUTS.length, 2);
+assert.equal(GZH_LAYOUTS.length, 3);
+assert.ok(GZH_LAYOUTS.some((layout) => layout.id === "diary" && layout.name === "小宣日记"));
 assert.equal(getGzhColors("xiaoxuan").length, 3);
 assert.equal(getGzhColors("xuanzhi").length, 3);
+assert.equal(getGzhColors("diary").length, 3);
 
 const manual = formatGzhArticle("手动标记测试\n\n**重点**、==浅色标注==、__实线__、++虚线++和<u>兼容写法</u>。");
 assert.match(manual.html, /font-weight:700/);
@@ -102,8 +104,21 @@ const xuanzhi = formatGzhArticle("宣知测试\n\n++会议记录++应当真实�
 assert.match(xuanzhi.html, /border-bottom:1px dashed #A7D8C2/);
 assert.match(xuanzhi.html, /color:#43A891/);
 
+const diarySource = "第52周复盘：再见了2026年！\nHi，我是小宣。\n01 本周的完成清单如下：\n1. 完成年度资料整理。\n2. ==复盘重点问题==，**保留真实感受**。\n> 记录工作，也记录生活。\n小宣提醒：及时整理入党申请人的有关材料。";
+const diary = formatGzhArticle(diarySource, "", "fresh", "diary");
+assert.equal(diary.title, "第52周复盘：再见了2026年！");
+assert.match(diary.html, /小宣日记 · 记录日常/);
+assert.match(diary.html, /border-radius:50%/);
+assert.match(diary.html, /color:#6F8F72;border-bottom:2px solid #B7D8BE/);
+assert.match(diary.html, /- END -/);
+assert.match(diary.html, /感谢阅读，我们下一篇见/);
+assert.doesNotMatch(diary.html, /党务知识 · 专题学习/);
+assert.doesNotMatch(diary.html, /border-bottom:1px dashed #43A891/, "日记风格不套用党务自动标注");
+assert.ok(textOf(diary.html).includes("Hi，我是小宣。"));
+assert.ok(textOf(diary.html).includes("及时整理入党申请人的有关材料"), "日记提示块不得改写原文");
+
 const unsafe = formatGzhArticle("安全测试\n\n<script>alert('x')</script>应当被当作普通文字。");
 assert.ok(!unsafe.html.includes("<script>"));
 assert.ok(unsafe.html.includes("&lt;script&gt;"));
 
-console.log("公众号排版测试通过：双风格、三配色、手动标记、自动标注、提示块、章节结构和 HTML 转义均正常。");
+console.log("公众号排版测试通过：三种风格、三配色、小宣日记、手动标记、自动标注、提示块、章节结构和 HTML 转义均正常。");

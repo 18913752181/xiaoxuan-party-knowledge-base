@@ -60,9 +60,10 @@ export default function GzhEditorPage() {
     setSource(localStorage.getItem(draftKey) || "");
     const savedTheme = localStorage.getItem(themeKey);
     const savedLayout = localStorage.getItem(layoutKey);
-    if (savedLayout === "xuanzhi") setLayout("xuanzhi");
-    if (getGzhColors("xiaoxuan").some((item) => item.id === savedTheme)) setTheme(savedTheme as GzhTheme);
-    else if (savedLayout === "xuanzhi") setTheme("fresh");
+    const restoredLayout = GZH_LAYOUTS.find((item) => item.id === savedLayout)?.id || "xiaoxuan";
+    setLayout(restoredLayout);
+    if (getGzhColors(restoredLayout).some((item) => item.id === savedTheme)) setTheme(savedTheme as GzhTheme);
+    else setTheme(GZH_LAYOUTS.find((item) => item.id === restoredLayout)!.defaultTheme);
     setStorageReady(true);
   }, []);
 
@@ -198,6 +199,7 @@ export default function GzhEditorPage() {
         <textarea ref={sourceRef} id="article-source" value={source} onChange={(event) => { setSource(event.target.value); setMessage(""); }} placeholder={"在这里粘贴文章……\n\n支持 Markdown 和纯文本。\n01｜章节标题　## 章节标题　### 小标题\n**重点**　==浅色标注==　__实线__　++虚线++"} spellCheck={false} className="mt-2 min-h-[58vh] w-full resize-y rounded-lg border border-[#d1d5db] bg-white p-5 text-base leading-8 outline-none placeholder:text-[#6b7280] focus:border-[#059669] focus:ring-2 focus:ring-[#a7f3d0]" />
         <div className="mt-3 rounded-lg border border-dashed border-[#b9d5d7] bg-[#f4f9f9] px-4 py-3 text-xs leading-6 text-[#52666a]">
           <p>“小宣”风格会用绿色虚线标注行动要求，用主题色标注核心判断、制度名称和普通段落导语；每段最多两处，只加样式、不改原文。</p>
+          <p className="mt-1">“小宣日记”采用白底、深灰正文和浅绿点缀，不做自动标注，适合复盘、记录和生活化表达。</p>
           <p className="mt-1">手动指定：<code>**重点**</code>　<code>==浅色标注==</code>　<code>__实线下划线__</code>　<code>++虚线下划线++</code></p>
           <p className="mt-1">段首写“注意：”“核心结论：”“落实要点：”会生成对应提示块。</p>
         </div>

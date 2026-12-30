@@ -36,7 +36,7 @@ export async function GET(request: Request) {
   if (!state || !expectedState || state !== expectedState) {
     return fail("微信登录状态校验失败，请重试。");
   }
-  if (!code || code === "authdeny") return fail("已取消微信授权。你可以取消勾选昵称和头像，再使用微信登录。");
+  if (!code || code === "authdeny") return fail("已取消微信授权。你可以重新点击一键登录，或改用邮箱验证码登录。");
 
   let identity: Awaited<ReturnType<typeof exchangeWechatOauthCode>>;
   try {

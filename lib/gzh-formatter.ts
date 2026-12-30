@@ -25,13 +25,19 @@ export const GZH_THEMES = [
 ] as const;
 
 export type GzhTheme = (typeof GZH_THEMES)[number]["id"];
-export type GzhLayout = "xiaoxuan" | "xuanzhi";
+export type GzhLayout = "xiaoxuan" | "xuanzhi" | "diary";
 export const GZH_LAYOUTS = [
   { id: "xiaoxuan", name: "小宣", defaultTheme: "classic" },
   { id: "xuanzhi", name: "宣知", defaultTheme: "fresh" },
+  { id: "diary", name: "小宣日记", defaultTheme: "fresh" },
 ] as const;
 
 export function getGzhColors(layout: GzhLayout) {
+  if (layout === "diary") return [
+    { ...GZH_THEMES[0], primary: "#607F8C", secondary: "#C4DCE3", soft: "#F4F8F9", border: "#D9E6EA" },
+    { ...GZH_THEMES[1], primary: "#6F8F72", secondary: "#B7D8BE", soft: "#F5F9F5", border: "#D8E7DA" },
+    { ...GZH_THEMES[2], primary: "#A65F58", secondary: "#E5C4BE", soft: "#FBF6F4", border: "#EADDD9" },
+  ];
   return layout === "xuanzhi" ? [
     { ...GZH_THEMES[0], primary: "#4885AF", secondary: "#A3C6DD", emphasis: "#35B3B6" },
     { ...GZH_THEMES[1], primary: "#26996C", secondary: "#A7D8C2", emphasis: "#43A891" },
@@ -291,6 +297,56 @@ function renderXuanzhi(blocks: Block[], palette: { primary: string; secondary: s
   return output.join("");
 }
 
+function diaryInline(value: string, palette: { primary: string; secondary: string }) {
+  const pattern = /\*\*([^*]+)\*\*|__([^_]+)__|<u>([^<]+)<\/u>|\+\+([^+]+)\+\+|==([^=]+)==|\*([^*]+)\*/g;
+  let result = "", offset = 0;
+  let match: RegExpExecArray | null;
+  while ((match = pattern.exec(value))) {
+    if (match.index > offset) result += escapeHtml(value.slice(offset, match.index));
+    const text = match.slice(1).find(Boolean) || "";
+    const style = match[1] ? "font-weight:700;color:#252525;"
+      : match[5] ? `color:${palette.primary};border-bottom:2px solid ${palette.secondary};padding-bottom:2px;font-weight:600;`
+      : match[6] ? `color:${palette.primary};`
+      : match[4] ? `color:${palette.primary};border-bottom:1px dashed ${palette.primary};padding-bottom:2px;`
+      : `color:${palette.primary};border-bottom:1px solid ${palette.primary};padding-bottom:2px;`;
+    result += `<span style="${style}">${escapeHtml(text)}</span>`;
+    offset = pattern.lastIndex;
+  }
+  if (offset < value.length) result += escapeHtml(value.slice(offset));
+  return result;
+}
+
+function renderDiary(blocks: Block[], palette: { primary: string; secondary: string; soft: string; border: string }, title: string) {
+  const bodyStyle = "margin:0 0 22px;font-size:16px;line-height:2;letter-spacing:0.5px;color:#3F3F3F;text-align:justify;";
+  const paragraph = (text: string, style = "") => `<p style="${bodyStyle}${style}">${diaryInline(text, palette)}</p>`;
+  const output: string[] = [];
+  for (const block of blocks) {
+    if (block.type === "chapter") {
+      output.push(`<section style="display:flex;align-items:center;gap:10px;margin:34px 0 20px;"><span style="display:block;flex:0 0 13px;width:13px;height:13px;border:3px solid #A9A9B2;border-radius:50%;background:#D8D8DE;box-sizing:border-box;"></span><p style="margin:0;font-size:18px;line-height:1.65;font-weight:700;color:#2F2F2F;">${diaryInline(block.text, palette)}</p></section>`);
+    } else if (block.type === "subheading") {
+      output.push(`<section style="display:flex;align-items:flex-start;gap:10px;margin:28px 0 16px;"><span style="display:block;flex:0 0 8px;width:8px;height:8px;margin-top:10px;background:${palette.primary};transform:rotate(45deg);"></span><p style="margin:0;font-size:17px;line-height:1.75;font-weight:700;color:#3A3A3A;">${diaryInline(block.text, palette)}</p></section>`);
+    } else if (block.type === "paragraph") {
+      const note = /^(小宣提醒|注意|提示)[：:]\s*([\s\S]+)$/.exec(block.text);
+      if (note) {
+        output.push(`<section style="margin:0 0 24px;padding:14px 16px;background:${palette.soft};border-left:2px solid ${palette.primary};"><p style="margin:0 0 5px;font-size:13px;font-weight:700;color:${palette.primary};">${note[1]}</p><p style="margin:0;font-size:15px;line-height:1.9;color:#555555;">${diaryInline(note[2], palette)}</p></section>`);
+      } else output.push(paragraph(block.text));
+    } else if (block.type === "steps") {
+      output.push(`<section style="margin:0 0 24px;">${block.items.map((item) => `<section style="display:flex;align-items:flex-start;margin:0 0 13px;"><span style="flex:0 0 30px;margin-right:8px;font-size:16px;line-height:2;font-weight:700;color:${palette.primary};">${escapeHtml(item.number)}.</span><p style="margin:0;flex:1;min-width:0;font-size:16px;line-height:2;color:#3F3F3F;letter-spacing:0.5px;">${diaryInline(item.text, palette)}</p></section>`).join("")}</section>`);
+    } else if (block.type === "list") {
+      output.push(`<section style="margin:0 0 24px;">${block.items.map((item) => `<section style="display:flex;align-items:flex-start;margin:0 0 10px;"><span style="flex:0 0 7px;width:7px;height:7px;margin:13px 12px 0 3px;border-radius:50%;background:${palette.primary};"></span><p style="margin:0;flex:1;min-width:0;font-size:16px;line-height:2;color:#3F3F3F;letter-spacing:0.5px;">${diaryInline(item, palette)}</p></section>`).join("")}</section>`);
+    } else if (block.type === "quote") {
+      output.push(`<section style="margin:28px 0;padding:12px 0;border-top:1px solid ${palette.secondary};border-bottom:1px solid ${palette.secondary};"><p style="margin:0;font-size:16px;line-height:2;color:#555555;letter-spacing:0.5px;">${diaryInline(block.text, palette)}</p></section>`);
+    } else if (block.type === "table") {
+      const th = `padding:9px 7px;border-bottom:2px solid ${palette.secondary};background:${palette.soft};color:#444444;font-weight:700;text-align:left;`;
+      const td = "padding:9px 7px;border-bottom:1px solid #E8E8E8;vertical-align:top;color:#555555;";
+      output.push(`<section style="margin:0 0 24px;overflow-x:auto;"><table style="width:100%;border-collapse:collapse;font-size:14px;line-height:1.8;"><thead><tr>${block.headers.map((cell) => `<th style="${th}">${diaryInline(cell, palette)}</th>`).join("")}</tr></thead><tbody>${block.rows.map((row) => `<tr>${block.headers.map((_, index) => `<td style="${td}">${diaryInline(row[index] || "", palette)}</td>`).join("")}</tr>`).join("")}</tbody></table></section>`);
+    } else if (block.type === "image") output.push(imageMarkup(block.url, block.alt));
+  }
+  const header = `<header style="margin:0 0 34px;"><h1 style="margin:0 0 12px;font-size:25px;line-height:1.5;font-weight:800;color:#202020;letter-spacing:0.3px;">${escapeHtml(title)}</h1><p style="margin:0;font-size:13px;line-height:1.7;color:#999999;letter-spacing:1px;">小宣日记 · 记录日常</p></header>`;
+  const footer = `<footer style="margin:46px 0 0;text-align:center;"><p style="margin:0 0 30px;font-size:19px;line-height:1.6;font-weight:700;letter-spacing:2px;color:${palette.primary};">- END -</p><p style="margin:0 0 8px;font-size:16px;line-height:1.9;color:#555555;">感谢阅读，我们下一篇见</p><p style="margin:0;font-size:13px;line-height:1.8;color:#999999;">记录工作，也记录生活。—— 小宣同志</p></footer>`;
+  return { body: output.join(""), html: `<section style="margin:0;padding:0;background:#FFFFFF;">${header}${output.join("")}${footer}</section>` };
+}
+
 function isTableDivider(line: string) {
   return /^\s*\|?\s*:?-{3,}/.test(line) && !/[^\s|:-]/.test(line);
 }
@@ -472,6 +528,20 @@ export function formatGzhArticle(source: string, titleOverride = "", theme: GzhT
 
     blocks.push({ type: "paragraph", text: line.replace(/^#\s+/, "") });
     index += 1;
+  }
+
+  if (layout === "diary") {
+    const safeTitle = titleOverride.trim() || title || "未命名文章";
+    const diary = renderDiary(blocks, palette, safeTitle);
+    return {
+      title: safeTitle,
+      body: diary.body,
+      html: diary.html,
+      headings: blocks.filter((block) => block.type === "chapter").length,
+      tables: blocks.filter((block) => block.type === "table").length,
+      paragraphs: blocks.filter((block) => block.type === "paragraph").length,
+      characters: source.replace(/\s/g, "").length,
+    };
   }
 
   if (layout === "xuanzhi") {

@@ -46,7 +46,7 @@ export function CoverGenerator({ title, onClose }: { title: string; onClose: () 
     let active = true;
     let url = "";
     try {
-      drawCover(target, text, scene, art, subject);
+      drawCover(target, text, scene, art, subject, style);
       target.toBlob(blob => {
         if (!active) return;
         if (!blob) return setExportError(true);
@@ -60,7 +60,7 @@ export function CoverGenerator({ title, onClose }: { title: string; onClose: () 
       active = false;
       if (url) URL.revokeObjectURL(url);
     };
-  }, [text, scene, art, imagePath, subject]);
+  }, [text, scene, art, imagePath, subject, style]);
 
   async function generate(action: "title" | "cover") {
     pending.current?.abort();
@@ -128,29 +128,29 @@ export function CoverGenerator({ title, onClose }: { title: string; onClose: () 
   }
 
   return (
-    <dialog ref={dialog} onCancel={onClose} aria-labelledby="cover-heading" className="m-auto max-h-[90dvh] w-[94vw] max-w-[680px] rounded-2xl bg-white p-5 text-[#193339] backdrop:bg-black/40 sm:p-7">
+    <dialog ref={dialog} onCancel={onClose} aria-labelledby="cover-heading" className="m-auto max-h-[90dvh] w-[94vw] max-w-[680px] overflow-y-auto rounded-2xl bg-white p-5 text-[#193339] backdrop:bg-black/40 sm:p-7">
       <div className="flex items-center justify-between">
         <h2 id="cover-heading" className="text-lg font-bold">小宣封面生成器</h2>
-        <button type="button" onClick={onClose} className="min-h-10 px-2 text-sm">关闭</button>
+        <button type="button" onClick={onClose} className="min-h-11 rounded-lg px-3 text-sm transition hover:bg-neutral-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#b34030]">关闭</button>
       </div>
       <canvas ref={canvas} width={1800} height={766} hidden />
       {preview && <img src={preview.url} alt="封面预览，可长按保存" className="mt-3 w-full rounded-lg" />}
       <p className="mt-2 text-center text-xs text-neutral-500">手机可长按图片保存</p>
       <fieldset className="mt-5">
         <legend className="mb-2 text-sm font-medium">封面风格</legend>
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-3 gap-2">
           {(Object.keys(coverStyles) as CoverStyle[]).map(item => (
             <button key={item} type="button" aria-pressed={style === item} onClick={() => setStyle(item)}
-              className="flex items-center gap-3 rounded-lg border border-[#ded9d0] p-2 text-sm aria-pressed:border-[#b34030] aria-pressed:bg-[#faf6ef] aria-pressed:font-bold">
-              <img src={coverImage("talk", item)} alt="" className="h-16 w-16 rounded object-contain" />
-              {coverStyles[item]}
+              className="flex min-h-[92px] min-w-0 flex-col items-center justify-center gap-1.5 rounded-xl border border-[#ded9d0] p-2 text-sm transition hover:border-[#b34030] hover:bg-[#faf6ef] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#b34030] aria-pressed:border-[#b34030] aria-pressed:bg-[#faf6ef] aria-pressed:font-bold">
+              <img src={coverImage("talk", item)} alt="" className={`h-12 w-14 rounded ${item === "party" ? "object-cover" : "object-contain"}`} />
+              <span>{coverStyles[item]}</span>
             </button>
           ))}
         </div>
-        {(scene !== "talk" && scene !== "meeting") && <p className="mt-2 text-xs text-[#566b64]">此场景两版共用插画</p>}
+        {style === "party" ? <p className="mt-2 text-xs leading-5 text-[#6b5b48]">红金庄重版式，适合党建、会议、述职和专题学习</p> : (scene !== "talk" && scene !== "meeting") ? <p className="mt-2 text-xs text-[#566b64]">此场景两版共用插画</p> : null}
       </fieldset>
       <details className="mt-4">
-        <summary className="mb-2 cursor-pointer text-sm font-medium">场景插画 · {scenes[scene]}</summary>
+        <summary className="mb-2 cursor-pointer text-sm font-medium">{style === "party" ? "封面栏目" : "场景插画"} · {scenes[scene]}</summary>
         <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
           {(Object.keys(scenes) as Scene[]).map(item => (
             <button key={item} type="button" aria-pressed={scene === item} onClick={() => { stopSuggestion(); setSubject(""); setScene(item); }}
