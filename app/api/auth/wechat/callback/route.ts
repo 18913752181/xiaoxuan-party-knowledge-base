@@ -61,7 +61,10 @@ export async function GET(request: Request) {
     return fail(error instanceof Error ? error.message : "微信登录失败，请稍后重试。");
   }
 
-  const response = NextResponse.redirect(`${siteUrl()}${returnTo}`, 302);
+  const confirm = !desktop && useName && useAvatar && cookieStore.get("wx_login_confirm")?.value === "1";
+  const destination = confirm ? "/login/wechat?redirect=" + encodeURIComponent(returnTo) : returnTo;
+  const response = NextResponse.redirect(siteUrl() + destination, 302);
+  response.cookies.delete("wx_login_confirm");
   applyAuthCookies(response, tokens);
   // 顺带记录 openid，之后微信内支付无需再次授权
   // 只记录公众号 openid 供微信内支付使用；网站应用的 openid 不能用于公众号支付。

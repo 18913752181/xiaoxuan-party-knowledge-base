@@ -42,6 +42,8 @@ export async function GET(request: Request) {
   response.cookies.set(STATE_COOKIE, state, cookieOpts);
   response.cookies.set(RETURN_COOKIE, returnTo, cookieOpts);
   response.cookies.set("wx_login_profile", `${Number(useName)}${Number(useAvatar)}`, cookieOpts);
+  if (!desktop && searchParams.get("confirm") === "1") response.cookies.set("wx_login_confirm", "1", cookieOpts);
+  else response.cookies.delete("wx_login_confirm");
   if (desktop) response.cookies.set("wx_login_channel", "desktop", cookieOpts);
   else response.cookies.delete("wx_login_channel");
   return response;

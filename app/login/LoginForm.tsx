@@ -211,6 +211,7 @@ export default function LoginForm({ modal = false, redirectTo = "", onSuccess }:
     const target = safeRedirectPath(redirectTo || searchParams.get("redirect")) || "/me";
     const params = new URLSearchParams({ return: target, agreement: "1", name: "1", avatar: "1" });
     if (!inWechat) params.set("desktop", "1");
+    else params.set("confirm", "1");
     setWechatRedirecting(true);
     window.setTimeout(() => {
       window.location.href = `/api/auth/wechat?${params}`;

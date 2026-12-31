@@ -67,9 +67,10 @@ async function main() {
       })
     }) }
   });
+  let confirm = false;
   const callback = load("app/api/auth/wechat/callback/route.ts", {
     "next/headers": { cookies: () => ({ get: (key) => ({
-      value: { wx_login_return: "/library", wx_login_state: "nonce", wx_login_profile: currentChoice }[key]
+      value: { wx_login_confirm: confirm ? "1" : undefined, wx_login_return: "/library", wx_login_state: "nonce", wx_login_profile: currentChoice }[key]
     }) }) },
     "@/lib/server-auth": auth,
     "@/lib/wechat-pay": {
@@ -109,6 +110,12 @@ async function main() {
   const before = loginCalls;
   await complete("incorrect");
   assert.equal(loginCalls, before, "An invalid OAuth state cannot log in");
+
+  confirm = true;
+  currentChoice = "11";
+  const destination = new URL((await complete()).headers.get("location"));
+  assert.equal(destination.pathname, "/login/wechat");
+  assert.equal(destination.searchParams.get("redirect"), "/library");
 
   const quickForm = fs.readFileSync(path.join(__dirname, "../app/login/LoginForm.tsx"), "utf8");
   assert.doesNotMatch(quickForm, /showWechatOptions|profileDialogRef|startWechatLogin\((?:true|false)\)/, "The custom pre-authorization profile dialog is removed");
