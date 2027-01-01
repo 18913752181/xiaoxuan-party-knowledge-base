@@ -162,12 +162,50 @@ export async function downloadAuthenticatedUrl(url: string, fallbackFileName: st
   return { ok: true };
 }
 
+async function downloadMaterialWithBrowserHandoff(material: Material, redeem: boolean): Promise<DownloadResult> {
+  const fileUrl = material.file_url!;
+  if (redeem) {
+    const unlockResponse = await fetch(fileUrl, {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ redeem: true, unlockOnly: true })
+    });
+    if (!unlockResponse.ok) return responseError(unlockResponse);
+  }
+
+  const response = await fetch(fileUrl, {
+    method: "POST",
+    credentials: "same-origin",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ browserLink: true })
+  });
+  if (!response.ok) return responseError(response);
+  const data = await response.json().catch(() => null) as { ticket?: unknown } | null;
+  if (typeof data?.ticket !== "string" || !data.ticket) {
+    return { ok: false, error: "下载链接生成失败，请稍后重试。" };
+  }
+
+  const target = new URL(fileUrl, window.location.origin);
+  target.searchParams.set("ticket", data.ticket);
+  target.searchParams.set("handoff", "1");
+  window.location.assign(target.toString());
+  return { ok: true };
+}
+
 export async function downloadMaterialFile(material: Material, redeem = false): Promise<DownloadResult> {
   if (!material.file_url) return { ok: false, error: "该资料暂未上传可下载文件。" };
+  const inWechat = /MicroMessenger/i.test(navigator.userAgent);
   let result: DownloadResult;
-  try { result = await downloadAuthenticatedUrl(material.file_url, material.file_name || material.title, redeem); }
-  catch { result = { ok: false, error: "网络异常，请稍后重试。" }; }
-  if (result.ok) await rememberDownload(material);
+  try {
+    result = inWechat
+      ? await downloadMaterialWithBrowserHandoff(material, redeem)
+      : await downloadAuthenticatedUrl(material.file_url, material.file_name || material.title, redeem);
+  } catch {
+    result = { ok: false, error: "网络异常，请稍后重试。" };
+  }
+  // 微信专用页在实际返回文件时由服务端记录，避免仅打开提示页就生成下载记录。
+  if (result.ok && !inWechat) await rememberDownload(material);
   return result;
 }
 
